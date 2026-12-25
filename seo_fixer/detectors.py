@@ -54,6 +54,8 @@ RULES: dict[str, tuple[str, str]] = {
     "unlinked_in_sample": ("low", "Compare crawled links with sitemap and analytics before concluding a page is orphaned."),
     "deep_redirect_chain": ("medium", "Update internal links to final canonical destinations."),
     "pagination_depth": ("low", "Review pagination, indexing and navigability."),
+    "excessive_pagination": ("low", "Review extensive paginated archives and crawlability."),
+    "unsupported_mobile_media": ("low", "Review Flash/media embeds and ensure browser-compatible replacements."),
     "pagespeed_unavailable": ("info", "Check API access, quotas and retry later."),
     "low_lab_performance": ("medium", "Inspect Lighthouse recommendations and representative sample runs."),
     "field_vital_needs_review": ("medium", "Review field LCP, INP and CLS in the appropriate device segment."),
