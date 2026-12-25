@@ -15,7 +15,7 @@ from seo_fixer.core import validate_target
 from .models import Delivery, Webhook, now
 from .secrets import decrypt_dict
 
-EVENTS = {"crawl.completed", "crawl.failed", "crawl.anomaly"}
+EVENTS = {"crawl.completed", "crawl.failed", "crawl.anomaly", "integration.changed"}
 
 def queue_event(db: Session, organization_id: str, name: str, payload: dict) -> int:
     if name not in EVENTS:
