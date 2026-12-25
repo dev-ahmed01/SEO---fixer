@@ -64,7 +64,7 @@ def site_data(site: Site) -> dict:
         "verification_name": "_seo-fixer-verification." + urlsplit(site.url).hostname,
         "verification_value": "seo-fixer-verification=" + site.verification_token,
         "max_pages": site.max_pages, "max_depth": site.max_depth,
-        "frequency": site.frequency,
+        "frequency": site.frequency, "sitemap_mode": site.sitemap_mode,
         "keywords": site.keywords or [], "competitors": site.competitors or [],
         "next_due_at": site.next_due_at,
     }
@@ -220,7 +220,7 @@ def create_site(org_id: str, body: SiteCreate, actor: Principal = Depends(get_pr
         organization_id=org_id, name=body.name, url=url,
         verification_token=secrets.token_urlsafe(24),
         max_pages=body.max_pages, max_depth=body.max_depth,
-        frequency=body.frequency,
+        frequency=body.frequency, sitemap_mode=body.sitemap_mode,
     )
     db.add(site)
     try:
