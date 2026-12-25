@@ -9,6 +9,7 @@ from .core import Audit, Issue, Page, same_host
 RULES: dict[str, tuple[str, str]] = {
     "fetch_failed": ("high", "Inspect DNS, TLS and server access logs; retry this URL."),
     "http_error": ("high", "Restore the page or permanently redirect to a relevant live URL."),
+    "unexpected_status": ("medium", "Check whether a non-200 success or redirect response is intentional."),
     "redirected": ("low", "Update internal links to point directly to the final canonical URL."),
     "robots_blocked": ("info", "Review robots.txt only if this URL should be discoverable."),
     "missing_title": ("high", "Write a unique, descriptive HTML title for this page."),
@@ -70,6 +71,8 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
         if p.status >= 400:
             add("http_error", p, f"Page responded with HTTP {p.status}.", str(p.status))
             continue
+        if p.status != 200:
+            add("unexpected_status", p, f"Non-200 response: HTTP {p.status}.")
         if p.redirects:
             add("redirected", p, f"Page redirected {p.redirects} time(s).", p.final_url)
         if "html" not in p.content_type.lower():
