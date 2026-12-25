@@ -44,8 +44,9 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
         for page in audit.pages:
             values = asdict(page)
             writer.writerow({
-                col: " | ".join(str(x) for x in values[col]) if isinstance(values[col], list)
-                else values[col] for col in page_columns
+                col: csv_safe(" | ".join(str(x) for x in values[col])
+                              if isinstance(values[col], list) else values[col])
+                for col in page_columns
             })
     with (directory / "issues.csv").open("w", newline="", encoding="utf-8-sig") as fp:
         writer = csv.DictWriter(
@@ -53,7 +54,7 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
         )
         writer.writeheader()
         for issue in issues:
-            writer.writerow(asdict(issue))
+            writer.writerow({key: csv_safe(value) for key, value in asdict(issue).items()})
 
     def csv_safe(value: object) -> str:
         raw = str(value)
@@ -66,7 +67,8 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
             "average_sentence_words", "lexical_diversity_sample",
             "named_entities", "named_entity_token_ratio", "text_html_ratio",
             "boilerplate_ratio", "uniqueness_proxy", "heading_counts",
-            "elements", "keywords", "suggestions",
+            "elements", "keywords", "suggestions", "score_details",
+            "experimental_model_probabilities",
         ]
         writer = csv.DictWriter(fp, fieldnames=columns)
         writer.writeheader()
