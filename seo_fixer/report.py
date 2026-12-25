@@ -10,7 +10,8 @@ from pathlib import Path
 from .core import Audit, Issue
 
 
-def export(audit: Audit, issues: list[Issue], output: str | Path, settings: dict | None = None) -> dict:
+def export(audit: Audit, issues: list[Issue], output: str | Path,
+           settings: dict | None = None, comparisons: list[dict] | None = None) -> dict:
     directory = Path(output)
     directory.mkdir(parents=True, exist_ok=True)
     counts = Counter(i.code for i in issues)
@@ -21,6 +22,8 @@ def export(audit: Audit, issues: list[Issue], output: str | Path, settings: dict
         "pages_fetched": sum(bool(p.status) for p in audit.pages),
         "blocked_by_robots": sum(p.error == "blocked_by_robots" for p in audit.pages),
         "total_issues": len(issues),
+        "content_pages": sum(bool(p.content) for p in audit.pages),
+        "competitor_comparisons": comparisons or [],
         "issues_by_type": dict(sorted(counts.items())),
         "issues_by_severity": dict(sorted(severities.items())),
         "settings": settings or {},
@@ -52,6 +55,50 @@ def export(audit: Audit, issues: list[Issue], output: str | Path, settings: dict
         for issue in issues:
             writer.writerow(asdict(issue))
 
+    def csv_safe(value: object) -> str:
+        raw = str(value)
+        # Protect spreadsheet users from formula injection in untrusted site text.
+        return "'" + raw if raw.lstrip().startswith(("=", "+", "-", "@")) else raw
+
+    with (directory / "content.csv").open("w", newline="", encoding="utf-8-sig") as fp:
+        columns = [
+            "url", "quality_score", "word_count", "sentence_count",
+            "average_sentence_words", "lexical_diversity_sample",
+            "named_entities", "named_entity_token_ratio", "text_html_ratio",
+            "boilerplate_ratio", "uniqueness_proxy", "heading_counts",
+            "elements", "keywords", "suggestions",
+        ]
+        writer = csv.DictWriter(fp, fieldnames=columns)
+        writer.writeheader()
+        for page in audit.pages:
+            if not page.content:
+                continue
+            c = page.content
+            writer.writerow({
+                key: csv_safe(page.url if key == "url" else
+                              json.dumps(c.get(key), ensure_ascii=False) if
+                              isinstance(c.get(key), (dict, list)) else c.get(key, ""))
+                for key in columns
+            })
+    with (directory / "competitor_gaps.csv").open("w", newline="", encoding="utf-8-sig") as fp:
+        columns = [
+            "keyword", "page_url", "sample_size", "median_competitor_words",
+            "median_competitor_h2", "potential_topic_gaps", "competitor_urls", "note",
+        ]
+        writer = csv.DictWriter(fp, fieldnames=columns)
+        writer.writeheader()
+        for gap in comparisons or []:
+            writer.writerow({
+                "keyword": csv_safe(gap["keyword"]),
+                "page_url": csv_safe(gap["page_url"]),
+                "sample_size": gap["sample_size"],
+                "median_competitor_words": gap["median_competitor_words"],
+                "median_competitor_h2": gap["median_competitor_h2"],
+                "potential_topic_gaps": csv_safe(", ".join(gap["potential_topic_gaps"])),
+                "competitor_urls": csv_safe(", ".join(c["url"] for c in gap["competitors"])),
+                "note": csv_safe(gap["note"]),
+            })
+
     lines = [
         "# SEO Fixer audit", "",
         f"Starting URL: {audit.start_url}", "",
@@ -74,9 +121,35 @@ def export(audit: Audit, issues: list[Issue], output: str | Path, settings: dict
         if len(examples) > 20:
             lines.append(f"- ...and {len(examples) - 20} further URLs (see issues.csv)")
         lines.append("")
-    lines += ["## Interpretation", "",
+    lines += ["## Content quality overview", ""]
+    measured = [p for p in audit.pages if p.content]
+    if measured:
+        average = round(sum(p.content["quality_score"] for p in measured) / len(measured))
+        lines += [f"- Analyzed content pages: {len(measured)}",
+                  f"- Average heuristic score: {average}/100", ""]
+        for p in sorted(measured, key=lambda x: x.content["quality_score"])[:10]:
+            c = p.content
+            lines.append(f"- {p.url}: {c['quality_score']}/100, {c['word_count']} words; " +
+                         ("; ".join(c["suggestions"][:2]) or "No specific suggestions"))
+    else:
+        lines.append("No HTML pages were eligible for content analysis.")
+    lines += ["", "## Competitor comparisons", ""]
+    if not comparisons:
+        lines.append("No competitor sample was provided.")
+    for comp in comparisons or []:
+        lines += [
+            f"### {comp['keyword']} — {comp['page_url']}", "",
+            f"- Accessible reference pages: {comp['sample_size']}",
+            f"- Median reference word count: {comp['median_competitor_words']}",
+            f"- Median reference H2 count: {comp['median_competitor_h2']}",
+            f"- Candidate topic terms: {', '.join(comp['potential_topic_gaps']) or 'none'}",
+            f"- {comp['note']}", "",
+        ]
+    lines += ["", "## Interpretation", "",
               "Character and word-count thresholds are heuristic prompts for manual review, not Google ranking rules.",
               "Robots-blocked pages are not fetched or evaluated for on-page issues.",
-              "Links that were not fetched are not assumed to be broken.", ""]
+              "Links that were not fetched are not assumed to be broken.",
+              "Content scores are transparent heuristics, not trained rankings or Google's scoring.",
+              "Competitor result ranks come from the supplied provider or CSV and are not independently verified.", ""]
     (directory / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return summary
