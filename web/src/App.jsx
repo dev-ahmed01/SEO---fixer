@@ -48,9 +48,10 @@ export default function App(){
   const [keys,setKeys]=useState([])
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
-  const [siteForm,setSiteForm]=useState({name:'',url:'',max_pages:100,max_depth:3,frequency:'manual'})
+  const [siteForm,setSiteForm]=useState({name:'',url:'',max_pages:100,max_depth:3,frequency:'manual',sitemap_mode:'none'})
   const [selectedSite,setSelectedSite]=useState('')
   const [keywords,setKeywords]=useState('')
+  const [competitors,setCompetitors]=useState('')
   const [selectedJob,setSelectedJob]=useState(null)
   const [report,setReport]=useState(null)
   const [graph,setGraph]=useState(null)
@@ -212,7 +213,7 @@ export default function App(){
           <div className="columns"><Card heading="Your sites">
             {!sites.length?<Empty title="No sites yet" detail="Add an HTTPS website to begin."/>:sites.map(s=>
               <button className={'list-row '+(s.id===selectedSite?'selected':'')} key={s.id}
-                onClick={()=>{setSelectedSite(s.id);setKeywords((s.keywords||[]).join('\n'))}}>
+                onClick={()=>{setSelectedSite(s.id);setKeywords((s.keywords||[]).join('\n'));setCompetitors((s.competitors||[]).join('\n'))}}>
                 <Globe2 size={20}/><span><strong>{s.name}</strong><small>{s.url}</small></span>
                 <Badge>{s.verified?'Verified':'Pending'}</Badge></button>)}
           </Card><Card heading="Add a site">
@@ -223,6 +224,12 @@ export default function App(){
                 <Input label="Max depth" type="number" value={siteForm.max_depth} onChange={v=>setSiteForm({...siteForm,max_depth:Number(v)})}/></div>
               <label className="field"><span>Frequency</span><select value={siteForm.frequency} onChange={e=>setSiteForm({...siteForm,frequency:e.target.value})}>
                 <option value="manual">Manual</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+              <label className="field"><span>Discover pages through sitemaps</span>
+                <select value={siteForm.sitemap_mode} onChange={e=>setSiteForm({...siteForm,sitemap_mode:e.target.value})}>
+                  <option value="none">Disabled — links only</option>
+                  <option value="generic">Standard XML sitemap</option>
+                  <option value="wordpress">WordPress sitemap indexes</option>
+                </select></label>
               <Btn type="submit" disabled={!editor||busy}>Create site</Btn>
             </form></Card></div>
           {currentSite&&<Card><h3>{currentSite.name}</h3><p className="muted">{currentSite.url}</p>
@@ -238,6 +245,13 @@ export default function App(){
             <label className="field"><span>Target keywords (one per line)</span>
               <textarea rows={4} value={keywords} onChange={e=>setKeywords(e.target.value)}/></label>
             <Btn secondary disabled={!editor||busy} onClick={saveKeywords}>Save keywords</Btn>
+            <label className="field"><span>Competitor URLs (one per line, maximum 10)</span>
+              <textarea rows={3} value={competitors} onChange={e=>setCompetitors(e.target.value)}
+                placeholder="https://competitor.example.com/"/></label>
+            <Btn secondary disabled={!editor||busy} onClick={async()=>{
+              const urls=competitors.split('\n').map(x=>x.trim()).filter(Boolean)
+              if(await action(()=>api(route+'/sites/'+selectedSite,'PATCH',{competitors:urls}),'Competitor URLs saved'))await refresh()
+            }}>Save competitor URLs</Btn>
           </Card>}
         </section>}
         {orgId&&view==='Audits'&&<section>
