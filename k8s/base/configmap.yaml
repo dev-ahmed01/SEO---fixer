@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: seo-fixer-settings
+data:
+  OBJECT_STORE: "s3"
+  S3_BUCKET: "REPLACE_WITH_PRIVATE_ARTIFACT_BUCKET"
+  GCS_BUCKET: ""
+  OIDC_ISSUER: "https://YOUR_IDENTITY_PROVIDER/"
+  OIDC_AUDIENCE: "YOUR_API_AUDIENCE"
+  OIDC_JWKS_URL: "https://YOUR_IDENTITY_PROVIDER/.well-known/jwks.json"
+  FRONTEND_ORIGINS: "https://seo.example.com"

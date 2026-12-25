@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seo-scheduler
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: seo-scheduler}}
+  template:
+    metadata: {labels: {app: seo-scheduler}}
+    spec:
+      serviceAccountName: seo-scheduler
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: scheduler
+          image: ghcr.io/dev-ahmed01/seo-fixer-api:0.5.0
+          command: ["python","-m","seo_fixer_service.scheduler"]
+          envFrom:
+            - configMapRef: {name: seo-fixer-settings}
+            - secretRef: {name: seo-scheduler-secrets}
+          resources:
+            requests: {cpu: 75m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}

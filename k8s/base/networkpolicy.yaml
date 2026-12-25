@@ -1,0 +1,68 @@
+# Cluster-level CNI policies, cloud egress proxies and VPC firewall must also
+# deny private/metadata destinations. Port-only policies are NOT sufficient SSRF protection.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-and-database-egress
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [seo-api, seo-worker, seo-scheduler]}
+  policyTypes: ["Egress"]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - ports:
+        - {protocol: TCP, port: 5432}
+    - ports:
+        - {protocol: TCP, port: 443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-egress-to-api
+spec:
+  podSelector: {matchLabels: {app: seo-web}}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: seo-api}}
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-ingress-from-web
+spec:
+  podSelector: {matchLabels: {app: seo-api}}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: seo-web}}
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-ingress-from-controller
+spec:
+  podSelector: {matchLabels: {app: seo-web}}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - {protocol: TCP, port: 8080}
