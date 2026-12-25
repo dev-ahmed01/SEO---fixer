@@ -103,7 +103,17 @@ def _clean_url(path: object, site_url: str) -> str | None:
 def _read_lines(path: Path):
     opener = gzip.open if path.suffix.lower() == ".gz" else open
     with opener(path, "rt", encoding="utf-8", errors="replace") as handle:
-        for line in handle:
+        while True:
+            line = handle.readline(MAX_LINE_BYTES + 1)
+            if not line:
+                break
+            if len(line) > MAX_LINE_BYTES:
+                # Drain this one record in bounded chunks instead of allocating
+                # an attacker-controlled multi-megabyte line.
+                while line and not line.endswith("\n"):
+                    line = handle.readline(MAX_LINE_BYTES + 1)
+                yield None
+                continue
             yield line
 
 def _csv_write(path: Path, rows: list[dict], columns: list[str]) -> None:
@@ -148,7 +158,7 @@ def analyze_log_file(
         if read >= max_lines:
             break
         read += 1
-        if len(line.encode("utf-8", errors="replace")) > MAX_LINE_BYTES:
+        if line is None or len(line.encode("utf-8", errors="replace")) > MAX_LINE_BYTES:
             discarded["oversized_line"] += 1
             continue
         record = _parse_line(line, log_format)
