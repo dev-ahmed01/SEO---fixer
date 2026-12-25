@@ -12,7 +12,7 @@ import gzip
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from .core import normalize_url, same_host
 
@@ -85,7 +85,8 @@ def _clean_url(path: object, site_url: str) -> str | None:
         return None
     # Skip malformed request-targets and network-path references.
     if path.startswith("/") and not path.startswith("//"):
-        location = site_url.rstrip("/") + path
+        parsed_site = urlsplit(site_url)
+        location = parsed_site.scheme + "://" + parsed_site.netloc + path
     elif path.startswith("http://") or path.startswith("https://"):
         location = path
     else:
@@ -94,7 +95,10 @@ def _clean_url(path: object, site_url: str) -> str | None:
         url = normalize_url(location)
     except ValueError:
         return None
-    return url if same_host(url, site_url) else None
+    # Remove all query parameters: access logs may contain personal data or tokens.
+    pieces = urlsplit(url)
+    redacted = urlunsplit((pieces.scheme, pieces.netloc, pieces.path, "", ""))
+    return redacted if same_host(redacted, site_url) else None
 
 def _read_lines(path: Path):
     opener = gzip.open if path.suffix.lower() == ".gz" else open
