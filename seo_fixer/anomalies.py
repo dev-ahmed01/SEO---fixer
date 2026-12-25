@@ -45,9 +45,17 @@ def history_regressions(audit: Audit, db_path: str) -> list[dict]:
     changes = []
     for page in audit.pages:
         prior = load_page_history(db_path, page.url)
-        if not prior or not page.content:
+        if not prior:
             continue
         prev = prior[-1]
+        if prev.get("status") == 200 and page.status >= 400:
+            changes.append({
+                "url": page.url, "signal": "http_regression",
+                "previous": 200, "current": page.status,
+                "note": "Previously successful page now returns an error.",
+            })
+        if not page.content:
+            continue
         old = prev.get("content_score")
         new = page.content.get("quality_score")
         if old is not None and new is not None and old - new >= 20:
@@ -63,12 +71,6 @@ def history_regressions(audit: Audit, db_path: str) -> list[dict]:
                 "url": page.url, "signal": "body_text_shrink",
                 "previous": old_words, "current": current_words,
                 "note": "Extracted word count decreased by more than 40%.",
-            })
-        if prev.get("status") == 200 and page.status >= 400:
-            changes.append({
-                "url": page.url, "signal": "http_regression",
-                "previous": 200, "current": page.status,
-                "note": "Previously successful page now returns an error.",
             })
     return changes
 
