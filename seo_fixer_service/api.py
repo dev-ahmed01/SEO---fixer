@@ -26,7 +26,7 @@ from .schemas import (AuditImport, FeedbackCreate, IntegrationCreate, KeyCreate,
                       MemberPut, OrganizationCreate, SiteCreate, SiteUpdate, WebhookCreate)
 from .secrets import encrypt_dict, decrypt_dict
 from .storage import get_bytes, put_bytes
-from .webhooks import EVENTS
+from .webhooks import EVENTS, queue_event
 
 app = FastAPI(
     title="SEO Fixer API", version="0.5.0",
@@ -446,6 +446,23 @@ async def sync_integration(org_id: str, integration_id: str,
                                          decrypt_dict(row.encrypted_credentials))
     except ValueError as exc:
         raise HTTPException(502, str(exc)) from None
+    previous = row.last_summary or {}
+    comparable = (
+        "products_sampled", "collections_sampled", "products_missing_seo_title",
+        "products_missing_seo_description", "sampled_clicks",
+        "sampled_impressions", "total_sampled_pageviews",
+    )
+    changes = {
+        field: {"previous": previous[field], "current": outcome[field]}
+        for field in comparable
+        if field in previous and field in outcome and previous[field] != outcome[field]
+    }
+    outcome["changes_since_last_sample"] = changes
+    if changes:
+        queue_event(db, org_id, "integration.changed", {
+            "integration_id": row.id, "site_id": site.id,
+            "provider": row.provider, "changed_fields": list(changes),
+        })
     row.last_summary = outcome
     row.last_synced_at = now()
     db.commit()
@@ -524,3 +541,32 @@ def list_feedback(org_id: str, actor: Principal = Depends(get_principal),
     return [{"id": x.id, "job_id": x.job_id, "issue_code": x.issue_code,
              "url": x.url, "verdict": x.verdict, "note": x.note,
              "created_at": x.created_at} for x in rows]
+
+
+@app.get("/v1/organizations/{org_id}/feedback/summary")
+def feedback_summary(org_id: str, actor: Principal = Depends(get_principal),
+                     db: Session = Depends(get_db)):
+    """Self-selected editorial labels, not independently measured detector precision."""
+    org_access(db, actor, org_id, "admin")
+    from collections import defaultdict
+    rows = db.scalars(select(Feedback).where(
+        Feedback.organization_id == org_id
+    )).all()
+    counters = defaultdict(lambda: {"true_positive": 0, "false_positive": 0, "unclear": 0})
+    for entry in rows:
+        counters[entry.issue_code][entry.verdict] += 1
+    output = []
+    for code, counts in counters.items():
+        evaluated = counts["true_positive"] + counts["false_positive"]
+        output.append({
+            "code": code, "labels": sum(counts.values()), "counts": counts,
+            "reviewed_precision_proxy": (
+                round(counts["true_positive"] / evaluated, 3) if evaluated >= 5 else None
+            ),
+            "needs_review": counts["false_positive"] >= 3,
+        })
+    output.sort(key=lambda r: (-r["counts"]["false_positive"], -r["labels"], r["code"]))
+    return {
+        "total_feedback": len(rows), "detectors": output,
+        "caveat": "Reviewer labels are self-selected; they do not measure overall detector precision. No automatic training.",
+    }
