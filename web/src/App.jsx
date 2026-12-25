@@ -9,7 +9,7 @@ import {CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAx
 import GraphMap from './GraphMap'
 
 const BASE=import.meta.env.VITE_API_BASE_URL || '/api'
-const NAV=[['Overview',Activity],['Sites',Globe2],['Audits',Layers],['Link map',Link2],
+const NAV=[['Overview',Activity],['Sites',Globe2],['Audits',Layers],['Search performance',Activity],['Link map',Link2],
   ['Integrations',Sparkles],['Automation',Webhook],['Feedback',CircleHelp],['Settings',Settings2]]
 const date=v=>v?new Date(v).toLocaleString():'—'
 const Btn=({children,onClick,secondary=false,disabled=false,type='button'})=>
@@ -66,6 +66,9 @@ export default function App(){
   const [memberSub,setMemberSub]=useState('')
   const [memberRole,setMemberRole]=useState('viewer')
   const [feedbackSummary,setFeedbackSummary]=useState(null)
+  const [searchSite,setSearchSite]=useState('')
+  const [searchFilter,setSearchFilter]=useState('')
+  const [searchTrend,setSearchTrend]=useState(null)
 
   const org=organizations.find(x=>x.id===orgId)
   const editor=['owner','admin','editor'].includes(org?.role)
@@ -129,6 +132,17 @@ export default function App(){
     (item.url+' '+item.code+' '+item.message).toLowerCase().includes(issueSearch.toLowerCase())
   )
   const currentSite=sites.find(s=>s.id===selectedSite)
+  const activeSearchSite=sites.some(s=>s.id===searchSite)?searchSite:(sites[0]?.id||'')
+  useEffect(()=>{
+    if(!orgId||view!=='Search performance'||!activeSearchSite)return
+    let active=true
+    api('/v1/organizations/'+orgId+'/sites/'+activeSearchSite+
+        '/search-performance?days=90&keyword='+encodeURIComponent(searchFilter))
+      .then(data=>{if(active)setSearchTrend(data)})
+      .catch(error=>{if(active)notify(error.message)})
+    return ()=>{active=false}
+  },[orgId,view,activeSearchSite,searchFilter,api])
+
 
   if(auth.isLoading)return <div className="full-screen"><Loader2 className="spin"/> Loading secure session</div>
   if(auth.error)return <div className="full-screen"><h1>Authentication problem</h1><p>{auth.error.message}</p><Btn onClick={()=>auth.signinRedirect()}>Sign in again</Btn></div>
@@ -287,6 +301,61 @@ export default function App(){
                   {!filtered.length&&<Empty title="No matching issues" detail="Adjust filters to inspect other results."/>}</div>
               </>}
           </Card></div>
+        </section>}
+        {orgId&&view==='Search performance'&&<section>
+          <div className="heading"><div><span className="eyebrow">ORGANIC SEARCH VISIBILITY</span>
+            <h1>Search performance</h1><p>Historical search traffic and average position from Google Search Console.</p></div>
+            <Btn secondary disabled={!admin||!activeSearchSite||busy} onClick={async()=>{
+              const synced=await action(()=>api('/v1/organizations/'+orgId+'/sites/'+activeSearchSite+
+                  '/search-performance/sync?days=14','POST'), 'Search Console sample synchronized')
+              if(synced){
+                const data=await api('/v1/organizations/'+orgId+'/sites/'+activeSearchSite+
+                  '/search-performance?days=90&keyword='+encodeURIComponent(searchFilter))
+                setSearchTrend(data)
+              }
+            }}><RefreshCcw size={16}/>Sync GSC data</Btn>
+          </div>
+          <Card heading="Site and keyword filters">
+            <div className="fields">
+              <label className="field"><span>Verified website</span><select value={activeSearchSite} onChange={e=>{setSearchSite(e.target.value);setSearchTrend(null)}}>
+                {!sites.length&&<option value="">No sites</option>}
+                {sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+              </select></label>
+              <Input label="Filter query contains" value={searchFilter} onChange={setSearchFilter}
+                placeholder="e.g. coworking office"/>
+            </div>
+            <p className="muted">Data is a sample of the top returned GSC page/query/date rows. Average position is not a live keyword rank, and trends do not represent all website searches.</p>
+          </Card>
+          <div className="columns">
+            <Card heading="Clicks and impressions · up to 90 days">
+              {searchTrend?.daily?.length?
+                <ResponsiveContainer width="100%" height={280}><LineChart data={searchTrend.daily}>
+                  <CartesianGrid vertical={false} stroke="#eee"/>
+                  <XAxis dataKey="date" tick={{fontSize:10}}/><YAxis tick={{fontSize:11}}/>
+                  <Tooltip/><Line dataKey="clicks" stroke="#ed2024" name="Clicks" strokeWidth={2} dot={false}/>
+                  <Line dataKey="impressions" name="Impressions" stroke="#5b6571" dot={false}/>
+                </LineChart></ResponsiveContainer>:
+                <Empty title="No Search Console history yet" detail="Connect a read-only Google Search Console integration and sync its historical data."/>}
+            </Card>
+            <Card heading="Average search position · lower is better">
+              {searchTrend?.daily?.length?
+                <ResponsiveContainer width="100%" height={280}><LineChart data={searchTrend.daily}>
+                  <CartesianGrid vertical={false} stroke="#eee"/>
+                  <XAxis dataKey="date" tick={{fontSize:10}}/><YAxis tick={{fontSize:11}} reversed domain={['dataMin','dataMax']}/>
+                  <Tooltip/><Line dataKey="average_position" stroke="#ed2024" strokeWidth={2} dot={{r:2}} name="Impression-weighted average position"/>
+                </LineChart></ResponsiveContainer>:
+                <Empty title="No position data" detail="Position values come from returned Search Console impressions."/>}
+            </Card>
+          </div>
+          <Card heading="Top search queries">
+            {!searchTrend?.top_queries?.length?<Empty title="No matching queries" detail="Sync a GSC property or change your filters."/>:
+              <div className="query-table"><table><thead><tr>
+                <th>Query</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Avg position</th>
+              </tr></thead><tbody>{searchTrend.top_queries.map(item=><tr key={item.query}>
+                <td>{item.query}</td><td>{item.clicks}</td><td>{item.impressions}</td>
+                <td>{item.ctr===null?'—':(item.ctr*100).toFixed(1)+'%'}</td>
+                <td>{item.average_position??'—'}</td></tr>)}</tbody></table></div>}
+          </Card>
         </section>}
         {orgId&&view==='Link map'&&<section><div className="heading"><div><span className="eyebrow">SITE ARCHITECTURE</span>
           <h1>Link map</h1><p>Interactive graph of visited pages and internal links.</p></div>
