@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .advanced import save_technical, technical_issues
+from .advanced import append_technical_summary, save_technical, technical_issues
 from .anomalies import isolate_page_outliers, history_regressions, anomaly_issues
 from .competitors import compare_competitors, legacy_google_results, read_serp_csv
 from .content import analyze_audit
@@ -238,6 +238,7 @@ async def _execute(args, enabled: set[str] | None) -> tuple[dict, int]:
     }
     summary = export(audit, issues, args.output, settings=settings, comparisons=comparisons)
     save_technical(args.output, graph, performance, mobile, graph_limit=args.graph_limit)
+    append_technical_summary(args.output, graph, performance, mobile)
     export_proposals(recommendations, args.output / "fix_proposals.json")
     (args.output / "anomalies.json").write_text(json.dumps({
         "outliers": outliers, "regressions": regressions,
