@@ -38,6 +38,20 @@ RULES: dict[str, tuple[str, str]] = {
     "duplicate_title": ("medium", "Differentiate page titles based on each page's search intent."),
     "duplicate_description": ("low", "Write page-specific descriptions rather than reusing boilerplate."),
     "render_failed": ("low", "Check JavaScript/browser errors and compare server-rendered HTML."),
+    "low_content_score": ("low", "Review the underlying content metrics; this is a heuristic, not a ranking score."),
+    "long_paragraphs": ("low", "Break long paragraphs into readable sections where appropriate."),
+    "heading_level_jump": ("low", "Review sequential heading level jumps for readability and accessibility."),
+    "sparse_subheadings": ("low", "Consider descriptive H2 sections on substantial articles."),
+    "low_text_html_ratio": ("low", "Review whether substantial markup is obscuring useful primary content."),
+    "repeated_boilerplate": ("low", "Add useful page-specific content rather than relying largely on repeated text."),
+    "identical_body": ("medium", "Review duplicated body text and use canonicalization only when appropriate."),
+    "keyword_missing_title": ("low", "Consider referring to the intended topic in the title naturally."),
+    "keyword_missing_h1": ("low", "Review whether the primary heading conveys the target topic."),
+    "keyword_absent_body": ("medium", "Ensure content addresses the assigned target topic."),
+    "keyword_stuffing": ("medium", "Reduce unnatural repetition; density is not a search-engine target."),
+    "target_keyword_overlap": ("info", "Review whether multiple URLs intentionally target the same keyword."),
+    "competitor_topic_gap": ("info", "Evaluate suggested competitor topic terms for relevance before adding."),
+
 }
 
 
@@ -61,6 +75,7 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
 
     titles: dict[str, list[Page]] = defaultdict(list)
     descriptions: dict[str, list[Page]] = defaultdict(list)
+    targets: dict[str, list[Page]] = defaultdict(list)
     for p in audit.pages:
         if p.error == "blocked_by_robots":
             add("robots_blocked", p, "URL disallowed by robots.txt.")
@@ -130,6 +145,38 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
                 ", ".join(p.mixed_content_urls[:5]))
         if any(not h.get("href") for h in p.hreflang):
             add("hreflang_missing_href", p, "Some hreflang alternatives lack an href.")
+        if p.content:
+            c = p.content
+            if c["quality_score"] is not None and c["quality_score"] < 45:
+                add("low_content_score", p, f"Heuristic content score is {c['quality_score']}/100.")
+            if c["long_paragraphs"]:
+                add("long_paragraphs", p, f"{c['long_paragraphs']} paragraphs exceed 180 words.")
+            if c["heading_level_jumps"]:
+                add("heading_level_jump", p, f"{c['heading_level_jumps']} heading level jumps detected.")
+            if c["word_count"] >= 300 and not c["heading_counts"]["h2"]:
+                add("sparse_subheadings", p, "Long page has no H2 subheading.")
+            if c["word_count"] >= 100 and c["text_html_ratio"] < .08:
+                add("low_text_html_ratio", p, "Body text contributes less than 8% of HTML bytes.")
+            if c["boilerplate_ratio"] >= .65 and c["word_count"] >= 150:
+                add("repeated_boilerplate", p, "Most paragraphs recur across crawled pages.")
+            if c["exact_duplicate_urls"]:
+                add("identical_body", p, "Another crawled URL has identical normalized body text.",
+                    ", ".join(c["exact_duplicate_urls"][:5]))
+            for keyword, details in c["keywords"].items():
+                targets[keyword.casefold()].append(p)
+                if not details["in_title"]:
+                    add("keyword_missing_title", p, f"Title does not mention assigned keyword '{keyword}'.")
+                if not details["in_h1"]:
+                    add("keyword_missing_h1", p, f"H1 does not mention assigned keyword '{keyword}'.")
+                if not details["occurrences"]:
+                    add("keyword_absent_body", p, f"Body does not mention assigned keyword '{keyword}'.")
+                if details["density_percent"] >= 5 and details["occurrences"] >= 5:
+                    add("keyword_stuffing", p, f"Keyword '{keyword}' appears unusually often.",
+                        f"{details['density_percent']}% heuristic density")
+            for gap in c.get("competitor_gaps", []):
+                if len(gap["potential_topic_gaps"]) >= 4:
+                    add("competitor_topic_gap", p, "Competitor sample frequently uses terms absent from this page.",
+                        ", ".join(gap["potential_topic_gaps"][:8]))
         for link in p.links:
             if same_host(link.url, audit.start_url):
                 code = statuses.get(link.url)
@@ -147,6 +194,10 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
                 for p in pages:
                     add(code, p, f"Same {label} appears on {len(pages)} crawled pages.",
                         ", ".join(other.url for other in pages[:4]))
+    for keyword, pages in targets.items():
+        if len(pages) > 1:
+            for p in pages:
+                add("target_keyword_overlap", p, f"{len(pages)} pages share assigned target keyword '{keyword}'.")
     return sorted(issues, key=lambda issue: (
         {"high": 0, "medium": 1, "low": 2, "info": 3}[issue.severity],
         issue.code, issue.url, issue.evidence
