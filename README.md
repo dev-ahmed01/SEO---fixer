@@ -33,7 +33,7 @@ Optional external link validation (may generate additional requests):
 seo-fixer crawl https://example.com --check-external --external-limit 50
 ~~~
 
-Browse detectors: \`seo-fixer list-detectors\`. Run tests: \`pytest -q\`.
+Browse detectors: `seo-fixer list-detectors`. Run tests: `pytest -q`.
 
 ## Crawl settings
 
@@ -55,25 +55,25 @@ seo-fixer crawl URL
 
 The crawler respects robots.txt. Disallowed pages are recorded but not fetched. Missing robots.txt allows crawling; unreachable or blocked robots.txt fails closed. Crawl-delay is a supported extension, not a universal standard. Same-host scope is intentional; use the final host as the seed URL for redirected www/non-www sites. User-selected crawl speed is a minimum and does not override stricter robots instructions.
 
-**Security:** The default mode rejects loopback/private/link-local/reserved IP targets and checks redirect destinations. This is defense in depth, not a replacement for network egress firewalling or isolated workers. JavaScript rendering executes untrusted page scripts in a browser: deploy browser workers in a separate, restricted network namespace with no cloud metadata or internal network access. Only enable \`--allow-private\` for trusted local testing.
+**Security:** The default mode rejects loopback/private/link-local/reserved IP targets and checks redirect destinations. This is defense in depth, not a replacement for network egress firewalling or isolated workers. JavaScript rendering executes untrusted page scripts in a browser: deploy browser workers in a separate, restricted network namespace with no cloud metadata or internal network access. Only enable `--allow-private` for trusted local testing.
 
 ## Output
 
-- \`summary.json\`: settings, page counts, detector counts, issues, and per-page observations.
-- \`pages.csv\`: extracted SEO metadata and crawl response observations.
-- \`issues.csv\`: findings with severity, URL, evidence, and recommended fix.
-- \`report.md\`: grouped, human-readable audit with suggested next steps.
+- `summary.json`: settings, page counts, detector counts, issues, and per-page observations.
+- `pages.csv`: extracted SEO metadata and crawl response observations.
+- `issues.csv`: findings with severity, URL, evidence, and recommended fix.
+- `report.md`: grouped, human-readable audit with suggested next steps.
 
 Title, description and word-count thresholds are heuristic quality indicators, not Google ranking requirements. A disallowed robots.txt URL is not equivalent to a noindex directive.
 
 ## Architecture
 
-- \`seo_fixer/core.py\`: canonical URL handling, scope safety, HTML extraction, typed results.
-- \`seo_fixer/robots.py\`: robots matching and crawl-delay parsing.
-- \`seo_fixer/crawler.py\`: asynchronous fetching, scheduling, optional rendering and link checks.
-- \`seo_fixer/detectors.py\`: independently selectable detectors.
-- \`seo_fixer/report.py\`: export formats.
-- \`seo_fixer/cli.py\`: configuration and CLI.
+- `seo_fixer/core.py`: canonical URL handling, scope safety, HTML extraction, typed results.
+- `seo_fixer/robots.py`: robots matching and crawl-delay parsing.
+- `seo_fixer/crawler.py`: asynchronous fetching, scheduling, optional rendering and link checks.
+- `seo_fixer/detectors.py`: independently selectable detectors.
+- `seo_fixer/report.py`: export formats.
+- `seo_fixer/cli.py`: configuration and CLI.
 
 ## Roadmap
 
