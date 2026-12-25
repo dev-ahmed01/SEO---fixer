@@ -41,8 +41,8 @@ class IntegrationCreate(BaseModel):
 
 class WebhookCreate(BaseModel):
     endpoint: str = Field(min_length=12, max_length=2048)
-    events: list[Literal["crawl.completed", "crawl.failed", "crawl.anomaly"]] = Field(
-        min_length=1, max_length=3)
+    events: list[Literal["crawl.completed", "crawl.failed", "crawl.anomaly", "integration.changed"]] = Field(
+        min_length=1, max_length=4)
 
 class FeedbackCreate(BaseModel):
     job_id: str
