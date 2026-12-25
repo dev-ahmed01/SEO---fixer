@@ -107,6 +107,12 @@ class Page:
     elapsed_ms: int = 0
     error: str = ""
     render_error: str = ""
+    body_text: str = ""
+    paragraphs: list[str] = field(default_factory=list)
+    headings: list[dict[str, object]] = field(default_factory=list)
+    elements: dict[str, int] = field(default_factory=dict)
+    text_html_ratio: float = 0.0
+    content: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -145,6 +151,10 @@ def extract_html(url: str, html: str, status: int = 200,
         if "alternate" in [token.lower() for token in a.get("rel", [])] and a.get("hreflang"):
             lang_tags.append({"lang": a.get("hreflang", ""), "href": a.get("href", "")})
     heading_texts = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
+    structure = [
+        {"level": int(tag.name[1]), "text": tag.get_text(" ", strip=True)[:200]}
+        for tag in soup.find_all(re.compile(r"^h[1-6]$"))
+    ]
     images = soup.find_all("img")
     links: list[Link] = []
     empty_anchors: list[str] = []
@@ -165,8 +175,19 @@ def extract_html(url: str, html: str, status: int = 200,
         for tag in soup.find_all(src=True):
             if tag.get("src", "").lower().startswith("http://"):
                 mixed.append(tag["src"])
-    for tag in soup(["script", "style", "noscript", "footer", "nav"]):
+    for tag in soup(["script", "style", "noscript", "footer", "nav", "aside", "form"]):
         tag.decompose()
+    content_root = soup.find("main") or soup.find("article") or soup.body or soup
+    paragraphs = [tag.get_text(" ", strip=True) for tag in content_root.find_all("p")]
+    body_text = content_root.get_text(" ", strip=True)[:100_000]
+    elements = {
+        "paragraphs": len(paragraphs),
+        "images": len(content_root.find_all("img")),
+        "videos": len(content_root.find_all(["video", "iframe"])),
+        "lists": len(content_root.find_all(["ul", "ol"])),
+        "tables": len(content_root.find_all("table")),
+    }
+    ratio = len(body_text.encode("utf-8")) / max(1, len(html.encode("utf-8")))
     viewport = soup.find("meta", attrs={"name": re.compile(r"^viewport$", re.I)})
     header_robots = (headers or {}).get("x-robots-tag", "")
     return Page(
@@ -185,7 +206,7 @@ def extract_html(url: str, html: str, status: int = 200,
         robots=",".join([*robots_meta, header_robots]).lower(),
         language=(soup.html.get("lang", "") if soup.html else "").strip(),
         viewport=viewport.get("content", "") if viewport else "",
-        word_count=len(soup.get_text(" ", strip=True).split()),
+        word_count=len(body_text.split()),
         images_count=len(images),
         images_without_alt=missing_alt,
         empty_anchor_urls=empty_anchors,
@@ -193,6 +214,11 @@ def extract_html(url: str, html: str, status: int = 200,
         links=links,
         redirects=redirects,
         elapsed_ms=elapsed_ms,
+        body_text=body_text,
+        paragraphs=paragraphs[:400],
+        headings=structure,
+        elements=elements,
+        text_html_ratio=ratio,
     )
 
 
