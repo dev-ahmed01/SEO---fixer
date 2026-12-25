@@ -1,0 +1,92 @@
+name: seo-fixer
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: seo_fixer
+      POSTGRES_USER: seo_fixer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seo_fixer -d seo_fixer"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks: [internal]
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment: &environment
+      DATABASE_URL: postgresql+psycopg://seo_fixer:${POSTGRES_PASSWORD}@postgres:5432/seo_fixer
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set OIDC_ISSUER}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:?Set OIDC_AUDIENCE}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:?Set OIDC_JWKS_URL}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?Set API_KEY_PEPPER}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?Set CREDENTIAL_ENCRYPTION_KEY}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:8080}
+      OBJECT_STORE: local
+      ARTIFACT_DIR: /data/artifacts
+    volumes:
+      - artifacts:/data/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [internal]
+    expose: ["8000"]
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["python", "-m", "seo_fixer_service.worker"]
+    environment: *environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - artifacts:/data/artifacts
+    restart: unless-stopped
+    networks: [internal]
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["python", "-m", "seo_fixer_service.scheduler"]
+    environment: *environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [internal]
+  ml:
+    profiles: ["experimental-ml"]
+    build:
+      context: .
+      dockerfile: Dockerfile.ml
+    environment:
+      INTERNAL_ML_TOKEN: ${INTERNAL_ML_TOKEN:-}
+      MODEL_DIR: /models/traffic
+    volumes:
+      - ./models:/models:ro
+    networks: [internal]
+    expose: ["8010"]
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_OIDC_AUTHORITY: ${VITE_OIDC_AUTHORITY:?Set VITE_OIDC_AUTHORITY}
+        VITE_OIDC_CLIENT_ID: ${VITE_OIDC_CLIENT_ID:?Set VITE_OIDC_CLIENT_ID}
+        VITE_OIDC_AUDIENCE: ${VITE_OIDC_AUDIENCE:?Set VITE_OIDC_AUDIENCE}
+    depends_on: [api]
+    ports:
+      - 127.0.0.1:8080:8080
+    restart: unless-stopped
+    networks: [internal]
+networks:
+  internal:
+volumes:
+  pgdata:
+  artifacts:
