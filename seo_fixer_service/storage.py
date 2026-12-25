@@ -15,6 +15,12 @@ def put_bytes(key: str, value: bytes) -> None:
     safe_key(key)
     if len(value) > 15_000_000:
         raise ValueError("Artifact exceeds 15MB")
+    if os.getenv("OBJECT_STORE", "local") == "gcs":
+        from google.cloud import storage
+        bucket = storage.Client().bucket(os.environ["GCS_BUCKET"])
+        blob = bucket.blob(key)
+        blob.upload_from_string(value)
+        return
     if os.getenv("OBJECT_STORE", "local") == "s3":
         import boto3
         bucket = os.environ["S3_BUCKET"]
@@ -33,6 +39,10 @@ def put_bytes(key: str, value: bytes) -> None:
 
 def get_bytes(key: str) -> bytes:
     safe_key(key)
+    if os.getenv("OBJECT_STORE", "local") == "gcs":
+        from google.cloud import storage
+        bucket = storage.Client().bucket(os.environ["GCS_BUCKET"])
+        return bucket.blob(key).download_as_bytes()
     if os.getenv("OBJECT_STORE", "local") == "s3":
         import boto3
         opts = {"endpoint_url": os.getenv("S3_ENDPOINT_URL")} if os.getenv("S3_ENDPOINT_URL") else {}
