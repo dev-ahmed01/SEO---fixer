@@ -30,7 +30,7 @@ from .storage import get_bytes, put_bytes
 from .webhooks import EVENTS, queue_event
 
 app = FastAPI(
-    title="SEO Fixer API", version="0.5.0",
+    title="SEO Fixer API", version="0.6.0",
     description="Tenant-isolated audit management. No automatic CMS publishing.",
 )
 origins = [v.strip() for v in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if v.strip()]
