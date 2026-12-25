@@ -168,6 +168,9 @@ def test_job_scheduler_and_import_validate_tenant(ctx):
     })
     assert feedback.status_code == 201
     assert feedback.json()["used_for_training"] is False
+    summary = client.get(f"/v1/organizations/{oid}/feedback/summary")
+    assert summary.status_code == 200
+    assert summary.json()["detectors"][0]["counts"]["false_positive"] == 1
 
 
 def test_integration_secrets_and_webhook_secrets_not_exposed(ctx):
@@ -191,3 +194,37 @@ def test_integration_secrets_and_webhook_secrets_not_exposed(ctx):
     assert w.status_code == 201, w.text
     assert w.json()["signing_secret"]
     assert "signing_secret" not in client.get(f"/v1/organizations/{oid}/webhooks").text
+
+
+
+def test_integration_change_event_is_queued_without_publishing(ctx):
+    import seo_fixer_service.api as endpoints
+    from seo_fixer_service.models import Delivery
+    client, Session, current, monkeypatch = ctx
+    oid = org(client)
+    record = site(client, oid)
+    verify(client, oid, record, monkeypatch)
+    saved = client.post(f"/v1/organizations/{oid}/integrations", json={
+        "site_id": record["id"], "provider": "wordpress",
+        "config": {}, "credentials": {}
+    })
+    assert saved.status_code == 201, saved.text
+    hook = client.post(f"/v1/organizations/{oid}/webhooks", json={
+        "endpoint": "https://hooks.zapier.com/hooks/catch/abc/",
+        "events": ["integration.changed"]
+    })
+    assert hook.status_code == 201
+    latest = {"size": 10}
+    async def fake_sync(provider, site_url, config, credentials):
+        return {"provider": "wordpress", "products_sampled": latest["size"], "mode": "read_only"}
+    monkeypatch.setattr(endpoints, "read_integration", fake_sync)
+    url = f"/v1/organizations/{oid}/integrations/{saved.json()['id']}/sync"
+    assert client.post(url).status_code == 200
+    latest["size"] = 11
+    result = client.post(url)
+    assert result.status_code == 200, result.text
+    assert result.json()["changes_since_last_sample"]["products_sampled"]["previous"] == 10
+    with Session() as db:
+        events = db.query(Delivery).all()
+        assert len(events) == 1
+        assert events[0].event == "integration.changed"
