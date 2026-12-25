@@ -29,7 +29,15 @@ def assess_mobile_snapshots(url: str, desktop: dict, mobile: dict) -> dict:
         flags.append("small_touch_targets")
     if (mobile.get("small_text") or 0) > 0:
         flags.append("small_mobile_text")
+    penalties = {
+        "mobile_http_error": 40, "mobile_redirect_mismatch": 25,
+        "mobile_content_parity": 25, "mobile_horizontal_overflow": 15,
+        "small_touch_targets": 10, "small_mobile_text": 10,
+    }
+    score = max(0, 100 - sum(penalties.get(code, 0) for code in flags))
     return {
+        "mobile_score": score,
+        "score_method": "heuristic_penalties_not_google_score",
         "url": url, "desktop_status": desktop.get("status"),
         "mobile_status": mobile.get("status"),
         "desktop_final_url": desktop.get("final_url"),
