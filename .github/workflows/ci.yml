@@ -24,3 +24,16 @@ jobs:
         run: python -m pytest -q
       - name: Verify CLI
         run: seo-fixer list-detectors
+
+
+  nlp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install with spaCy
+        run: python -m pip install -e ".[dev,nlp]"
+      - name: Run supervised model integration tests
+        run: python -m pytest -q tests/test_training.py
