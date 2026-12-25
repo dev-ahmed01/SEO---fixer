@@ -112,7 +112,7 @@ def health():
 @app.get("/readyz")
 def ready(db: Session = Depends(get_db)):
     from sqlalchemy import text
-    db.execute(text("SELECT 1"))
+    db.execute(text("SELECT id FROM organizations LIMIT 1"))
     return {"ready": True}
 
 @app.get("/v1/me")
