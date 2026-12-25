@@ -45,6 +45,8 @@ def link_graph(audit: Audit, iterations: int = 30, damping: float = .85) -> dict
         dangling = sum(rank[u] for u in urls if not neighbors[u])
         new_rank = {u: (1 - damping) / n + damping * dangling / n for u in urls}
         for src, targets in neighbors.items():
+            if not targets:
+                continue
             flow = damping * rank[src] / len(targets)
             for dst in targets:
                 new_rank[dst] += flow
