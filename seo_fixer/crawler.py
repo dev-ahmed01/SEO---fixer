@@ -225,7 +225,7 @@ class Crawler:
                     async with sem:
                         try:
                             _, status, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False, respect_robots=False)
-                            if status in {405, 501}:
+                            if status in {404, 405, 410, 501}:
                                 _, status, _, _, _, _ = await self._fetch(url, in_scope=False, respect_robots=False)
                             audit.external_status[url] = status
                         except (httpx.HTTPError, ValueError, OSError):
