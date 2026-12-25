@@ -22,6 +22,7 @@ from .history import store_run
 from .intent import annotate_intent, train_intent
 from .learning import priority_from_report, read_priority_csv, train_importance
 from .links import graph_issues, link_graph
+from .log_analysis import analyze_log_file
 from .mobile import check_mobile
 from .performance import pagespeed_for_pages
 from .rank_study import ranking_research
@@ -138,6 +139,14 @@ def build_parser() -> argparse.ArgumentParser:
     ranking = sub.add_parser("ranking-study", help="Offline non-causal associations")
     ranking.add_argument("--csv", required=True, type=Path)
     ranking.add_argument("--output", required=True, type=Path)
+
+    logs = sub.add_parser("analyze-logs", help="Analyze Apache/Nginx access logs locally without storing IPs")
+    logs.add_argument("--log-file", required=True, type=Path)
+    logs.add_argument("--site-url", required=True)
+    logs.add_argument("--crawl-summary", type=Path)
+    logs.add_argument("--format", choices=["auto", "combined", "jsonl"], default="auto")
+    logs.add_argument("--max-lines", type=int, default=1_000_000)
+    logs.add_argument("--output", required=True, type=Path)
 
     dash = sub.add_parser("dashboard", help="Launch local read-only Streamlit UI")
     dash.add_argument("--reports-dir", default="reports", type=Path)
@@ -275,6 +284,16 @@ def main(argv: list[str] | None = None) -> int:
             "--server.headless", "true",
         ], env=env)
     try:
+        if args.command == "analyze-logs":
+            result = analyze_log_file(
+                args.log_file, args.site_url, args.output,
+                crawl_summary=args.crawl_summary,
+                log_format=args.format, max_lines=args.max_lines,
+            )
+            print(json.dumps({"accepted": result["accepted_requests"],
+                              "agent_claims": result["agent_claims"],
+                              "output": str(args.output.resolve())}, indent=2))
+            return 0
         if args.command == "train-quality":
             m = train_quality(args.corpus, args.output, args.epochs, args.seed)
         elif args.command == "train-importance":
