@@ -95,9 +95,19 @@ def main() -> None:
             rows = load_runs(history, summary.get("start_url"))
             df = pd.DataFrame(rows)
             if len(df) > 0:
-                st.line_chart(df.set_index("created_at")[[
-                    "total_issues", "total_pages", "average_content_score"
-                ]])
+                st.caption("Crawl volume and audit issue counts")
+                st.line_chart(df.set_index("created_at")[["total_issues", "total_pages"]])
+                score_columns = [
+                    col for col in ("average_content_score", "average_performance_score",
+                                    "average_mobile_score")
+                    if col in df.columns and df[col].notna().any()
+                ]
+                if score_columns:
+                    st.caption("Separate content heuristic, Lighthouse lab and mobile heuristic scales")
+                    st.line_chart(df.set_index("created_at")[score_columns])
+                if "average_mobile_parity" in df and df["average_mobile_parity"].notna().any():
+                    st.caption("Mobile text parity ratio (0 to 1)")
+                    st.line_chart(df.set_index("created_at")[["average_mobile_parity"]])
                 st.dataframe(df.drop(columns=["findings_json"]), hide_index=True)
             else:
                 st.info("No history for this site.")
