@@ -27,6 +27,7 @@ from .performance import pagespeed_for_pages
 from .rank_study import ranking_research
 from .recommendations import export_proposals, prioritize_fixes
 from .report import export
+from .structured_data import structured_data_issues
 from .training import apply_trained_model, train_quality
 
 
@@ -217,6 +218,7 @@ async def _execute(args, enabled: set[str] | None) -> tuple[dict, int]:
 
     issues = (
         detect(audit, enabled)
+        + structured_data_issues(audit, enabled)
         + graph_issues(audit, graph, enabled)
         + technical_issues(performance, mobile, enabled)
         + [i for i in anomaly_issues(outliers, regressions)
