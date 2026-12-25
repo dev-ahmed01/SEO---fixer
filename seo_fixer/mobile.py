@@ -29,10 +29,13 @@ def assess_mobile_snapshots(url: str, desktop: dict, mobile: dict) -> dict:
         flags.append("small_touch_targets")
     if (mobile.get("small_text") or 0) > 0:
         flags.append("small_mobile_text")
+    if (mobile.get("unsupported_media") or 0) > 0:
+        flags.append("unsupported_mobile_media")
     penalties = {
         "mobile_http_error": 40, "mobile_redirect_mismatch": 25,
         "mobile_content_parity": 25, "mobile_horizontal_overflow": 15,
         "small_touch_targets": 10, "small_mobile_text": 10,
+        "unsupported_mobile_media": 15,
     }
     score = max(0, 100 - sum(penalties.get(code, 0) for code in flags))
     return {
@@ -45,6 +48,7 @@ def assess_mobile_snapshots(url: str, desktop: dict, mobile: dict) -> dict:
         "parity_jaccard": round(parity, 3),
         "small_targets": mobile.get("small_targets", 0),
         "small_text": mobile.get("small_text", 0),
+        "unsupported_media": mobile.get("unsupported_media", 0),
         "scroll_width": mobile.get("scroll_width"),
         "viewport_width": mobile.get("viewport_width"),
         "flags": flags, "method": "heuristic_browser_comparison_not_google_mft",
@@ -116,7 +120,11 @@ async def _snapshot(browser, url: str, is_mobile: bool, timeout: float,
                 return r.width < 24 || r.height < 24; }).length;
             const textNodes = [...document.querySelectorAll('p,li,span')].filter(visible);
             const smallText = textNodes.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).length;
+            const unsupportedMedia = document.querySelectorAll(
+                'object[type*="flash"],embed[type*="flash"],object[data$=".swf"],embed[src$=".swf"]'
+            ).length;
             return {text, small_targets:smallTargets, small_text:smallText,
+                unsupported_media:unsupportedMedia,
                 scroll_width:document.documentElement.scrollWidth, viewport_width:innerWidth};
         }""")
         values["status"] = response.status if response else 0
