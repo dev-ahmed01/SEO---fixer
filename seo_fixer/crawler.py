@@ -29,9 +29,12 @@ class CrawlConfig:
     external_limit: int = 50
     allow_private: bool = False
     priority_scores: dict[str, float] | None = None
+    sitemap_mode: str = "none"
 
     def __post_init__(self) -> None:
         self.start_url = normalize_url(self.start_url)
+        if self.sitemap_mode not in {"none", "generic", "wordpress"}:
+            raise ValueError("sitemap_mode must be none, generic or wordpress")
         if not 1 <= self.max_pages <= 100_000:
             raise ValueError("max_pages must be between 1 and 100000")
         if not 0 <= self.max_depth <= 50:
@@ -140,6 +143,58 @@ class Crawler:
         # Fail closed for non-404 responses, including 403 and transient 5xx.
         return RobotsPolicy(default_allow=status in {404, 410})
 
+    async def _sitemap_urls(self) -> list[str]:
+        """Read a small robots-aware XML sitemap sample from the same hostname.
+
+        Does not bypass scope, page caps, response size, or crawl-delay limits.
+        """
+        from defusedxml import ElementTree
+        base = self.config.start_url
+        parsed = urlsplit(base)
+        origin = parsed.scheme + "://" + parsed.netloc
+        filenames = (
+            ["/wp-sitemap.xml", "/sitemap.xml"]
+            if self.config.sitemap_mode == "wordpress" else ["/sitemap.xml"]
+        )
+        pending = [(origin + path, 0) for path in filenames]
+        checked: set[str] = set()
+        discovered: list[str] = []
+        while pending and len(checked) < 8 and len(discovered) < self.config.max_pages:
+            url, depth = pending.pop(0)
+            if url in checked or not same_host(url, base):
+                continue
+            checked.add(url)
+            if not self.policy.allowed(url, self.config.user_agent):
+                continue
+            try:
+                _, status, body, _, _, _ = await self._fetch(
+                    url, robots_delay=self.policy.delay(self.config.user_agent)
+                )
+                if status != 200 or len(body) > 2_000_000:
+                    continue
+                root = ElementTree.fromstring(body)
+            except (ValueError, OSError, httpx.HTTPError, ElementTree.ParseError):
+                continue
+            kind = root.tag.split("}")[-1].lower()
+            for tag in root.iter():
+                if tag.tag.split("}")[-1].lower() != "loc" or not tag.text:
+                    continue
+                try:
+                    item = normalize_url(tag.text.strip())
+                except ValueError:
+                    continue
+                if not same_host(item, base):
+                    continue
+                if kind == "sitemapindex" and depth < 2 and len(pending) < 12:
+                    if item not in checked:
+                        pending.append((item, depth + 1))
+                elif kind == "urlset" and crawlable_path(item):
+                    if item not in discovered:
+                        discovered.append(item)
+                    if len(discovered) >= self.config.max_pages:
+                        break
+        return discovered
+
     async def crawl(self) -> Audit:
         validate_target(self.config.start_url, self.config.allow_private)
         config = self.config
@@ -168,6 +223,9 @@ class Crawler:
                 await queue.put((priority, sequence, (url, depth)))
 
             await enqueue(config.start_url, 0)
+            if config.sitemap_mode != "none" and self.policy.default_allow:
+                for sitemap_url in await self._sitemap_urls():
+                    await enqueue(sitemap_url, 0)
 
             async def worker(renderer: Renderer | None) -> None:
                 while True:
