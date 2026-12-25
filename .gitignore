@@ -11,3 +11,8 @@ reports/
 .DS_Store
 
 models/
+
+web/node_modules/
+web/dist/
+*.sqlite3
+*.db
