@@ -3,6 +3,10 @@ import os
 from datetime import timedelta
 
 import pytest
+pytest.importorskip("fastapi")
+pytest.importorskip("sqlalchemy")
+pytest.importorskip("cryptography")
+pytest.importorskip("dns")
 from fastapi.testclient import TestClient
 from cryptography.fernet import Fernet
 from sqlalchemy import create_engine
