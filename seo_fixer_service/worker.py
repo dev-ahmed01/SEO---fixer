@@ -78,6 +78,7 @@ def execute_crawl(job: CrawlJob, site: Site) -> tuple[dict, str, bool]:
             "--max-depth", str(min(8, site.max_depth)),
             "--concurrency", "2", "--delay", "1.2",
             "--timeout", "15", "--output", str(output),
+            "--sitemap-mode", site.sitemap_mode or "none",
         ]
         if site.keywords:
             import csv
