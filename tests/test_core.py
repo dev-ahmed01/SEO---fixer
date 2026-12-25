@@ -42,3 +42,10 @@ def test_extraction_and_relative_links():
     assert page.links[0].url == "https://example.com/next"
     assert page.images_without_alt == ["bad.jpg"]
     assert page.empty_anchor_urls == ["https://example.com/empty"]
+
+
+def test_hero_heading_inside_header_is_extracted():
+    page = extract_html("https://example.com/", """
+    <html><body><header><h1>Primary page headline</h1></header></body></html>
+    """)
+    assert page.h1 == ["Primary page headline"]
