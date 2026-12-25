@@ -49,7 +49,7 @@ def parse_pagespeed(data: dict, url: str, strategy: str) -> dict:
     for field_id, name in FIELD_IDS.items():
         metric = metrics.get(field_id) or {}
         percentile = (metric.get("percentile") if isinstance(metric, dict) else None)
-        result[name] = percentile
+        result[name] = (round(percentile / 100, 3) if name == "field_cls" and isinstance(percentile, (int, float)) else percentile)
     # Useful *failed* Lighthouse audits, not a fabricated list of guaranteed fixes.
     actionable = {
         "render-blocking-resources", "unminified-css", "unminified-javascript",
