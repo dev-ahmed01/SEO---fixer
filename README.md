@@ -45,7 +45,7 @@ seo-fixer crawl https://example.com/ --keyword "coworking space" --output report
 seo-fixer crawl https://example.com/ --keyword-map examples/keyword-map.csv
 ~~~
 
-Keyword CSV format (\`url,keyword\`) allows multiple rows per URL. Assign only intentional target keywords; the crawler does **not** infer rankings or search intent.
+Keyword CSV format (`url,keyword`) allows multiple rows per URL. Assign only intentional target keywords; the crawler does **not** infer rankings or search intent.
 
 Optional statistical NLP with spaCy:
 
@@ -55,7 +55,22 @@ python -m spacy download en_core_web_sm
 seo-fixer crawl https://example.com/ --nlp spacy
 ~~~
 
-The default \`basic\` analyzer uses deterministic tokenizer/sentence heuristics. The optional spaCy pipeline supplies model-based sentence and named-entity measurements when the named model is installed. Neither mode trains a custom SEO quality classifier: doing that credibly requires a labeled, licensed corpus and an evaluated model. **Quality scores are auditable heuristics, not search-engine ranking scores.**
+The default `basic` analyzer uses deterministic tokenizer/sentence heuristics. The optional spaCy pipeline supplies model-based sentence and named-entity measurements when the named model is installed. A separate opt-in training command requires a labeled, licensed corpus and provides held-out evaluation. **Quality scores are auditable heuristics, not search-engine ranking scores.**
+
+### Optional supervised content model
+
+With a licensed, independently annotated dataset, SEO Fixer can train an experimental spaCy multi-label classifier. Input CSV columns:
+
+`site,keyword,text,relevance,depth,uniqueness`
+
+All labels are binary (0 or 1). The uniqueness label should rely on independent similarity evidence; it cannot be reliably determined from isolated prose. The training command requires at least 40 labeled examples from five independent sites, with both labels represented in training and held-out sites.
+
+~~~bash
+seo-fixer train-quality --corpus /secure/data/labeled-pages.csv --output models/quality-v1
+seo-fixer crawl https://example.com/ --keyword "coworking space" --quality-model models/quality-v1
+~~~
+
+The trainer exports a model pipeline and `evaluation.json` with held-out precision, recall and F1. No training corpus or pretrained content quality model is bundled with this repository; predictions are experimental and reported separately from deterministic audit scores. Training data must be licensed and independently reviewed.
 
 Compare competitor page content using an imported keyword/URL/rank sample:
 
@@ -67,7 +82,7 @@ seo-fixer crawl https://example.com/ \
   --output reports/comparison
 ~~~
 
-SERP CSV format: \`keyword,url,rank\`. Rank values are user-supplied and are not verified by SEO Fixer. Example URLs and ranks in the repository are placeholders, not actual search results. External competitor requests are opt-in, bounded, robots-aware, and subject to target safety validation. Comparison metrics include sampled word counts, H2 counts, and recurring topical terms missing from the audited page. The tool never assumes that using a missing word improves rankings.
+SERP CSV format: `keyword,url,rank`. Rank values are user-supplied and are not verified by SEO Fixer. Example URLs and ranks in the repository are placeholders, not actual search results. External competitor requests are opt-in, bounded, robots-aware, and subject to target safety validation. Comparison metrics include sampled word counts, H2 counts, and recurring topical terms missing from the audited page. The tool never assumes that using a missing word improves rankings.
 
 **Important Google API update:** Google's Custom Search JSON API is closed to new customers and ends on **January 1, 2027** (https://developers.google.com/custom-search/v1/overview). Eligible existing customers may use the legacy adapter until the shutdown:
 
@@ -79,7 +94,7 @@ seo-fixer crawl https://example.com/ --keyword "coworking space" --legacy-google
 
 Do not commit API keys. For new projects, use the CSV import with results from an appropriately licensed SERP provider. Google Search Console queries are first-party site performance data, **not** competitor SERP rankings.
 
-Browse detectors: \`seo-fixer list-detectors\`. Run tests: \`pytest -q\`.
+Browse detectors: `seo-fixer list-detectors`. Run tests: `pytest -q`.
 
 ## Crawl settings
 
