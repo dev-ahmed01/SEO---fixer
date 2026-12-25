@@ -1,9 +1,9 @@
 """Tenant-scoped model definitions. All resource access must filter organization_id."""
 from __future__ import annotations
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -121,3 +121,25 @@ class Feedback(Base):
     note: Mapped[str] = mapped_column(String(2000))
     by_subject: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+
+class SearchMetric(Base):
+    """Top returned GSC Search Analytics rows, isolated by organization and site."""
+    __tablename__ = "search_metrics"
+    __table_args__ = (
+        UniqueConstraint("site_id", "date", "url", "query", "search_type",
+                         name="uq_search_site_date_page_query_type"),
+        Index("ix_search_org_site_date", "organization_id", "site_id", "date"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), nullable=False)
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), nullable=False)
+    date: Mapped[date] = mapped_column(Date(), nullable=False)
+    url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    query: Mapped[str] = mapped_column(String(180), nullable=False)
+    search_type: Mapped[str] = mapped_column(String(20), default="web", nullable=False)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False)
+    impressions: Mapped[int] = mapped_column(Integer, nullable=False)
+    position: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
