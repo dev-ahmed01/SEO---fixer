@@ -113,6 +113,7 @@ class Page:
     elements: dict[str, int] = field(default_factory=dict)
     text_html_ratio: float = 0.0
     content: dict = field(default_factory=dict)
+    structured_data: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -135,6 +136,8 @@ class Audit:
 def extract_html(url: str, html: str, status: int = 200,
                  headers: dict[str, str] | None = None, redirects: int = 0,
                  elapsed_ms: int = 0) -> Page:
+    from .structured_data import extract_jsonld
+    schema_data = extract_jsonld(html)
     soup = BeautifulSoup(html, "html.parser")
     head_title = soup.find("title")
     meta_desc = soup.find("meta", attrs={"name": re.compile(r"^description$", re.I)})
@@ -219,6 +222,7 @@ def extract_html(url: str, html: str, status: int = 200,
         headings=structure,
         elements=elements,
         text_html_ratio=ratio,
+        structured_data=schema_data,
     )
 
 
