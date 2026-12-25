@@ -8,6 +8,9 @@ An extensible, respectful website crawler and technical SEO auditor built in Pyt
 - URL normalization, duplicate detection, redirects, structured HTML extraction, and optional JavaScript rendering with Playwright.
 - 25+ on-page, site-wide, and link-quality checks with severity, evidence, and remediation guidance.
 - JSON, CSV, and Markdown audit reports.
+- Content analysis: sentence metrics, lexical variety, repeated paragraphs, heading structure, keyword targeting and explainable quality scores.
+- Optional spaCy NER and sentence parsing with a separately installed language model; never claims to provide a trained quality predictor.
+- Optional SERP competitor sampling via imported result URLs or legacy Google Custom Search JSON API (existing customers only).
 - Safe-by-default public-target validation, with explicit private-network opt-in for local testing.
 
 ## Quick start
@@ -33,7 +36,50 @@ Optional external link validation (may generate additional requests):
 seo-fixer crawl https://example.com --check-external --external-limit 50
 ~~~
 
-Browse detectors: `seo-fixer list-detectors`. Run tests: `pytest -q`.
+## Phase 2: content quality and competitor comparisons
+
+Basic content heuristics are enabled by default for any crawled HTML page. They do **not** require spaCy or a target keyword. Target keyword signals need an explicit assignment.
+
+~~~bash
+seo-fixer crawl https://example.com/ --keyword "coworking space" --output reports/coworking
+seo-fixer crawl https://example.com/ --keyword-map examples/keyword-map.csv
+~~~
+
+Keyword CSV format (\`url,keyword\`) allows multiple rows per URL. Assign only intentional target keywords; the crawler does **not** infer rankings or search intent.
+
+Optional statistical NLP with spaCy:
+
+~~~bash
+python -m pip install -e ".[nlp]"
+python -m spacy download en_core_web_sm
+seo-fixer crawl https://example.com/ --nlp spacy
+~~~
+
+The default \`basic\` analyzer uses deterministic tokenizer/sentence heuristics. The optional spaCy pipeline supplies model-based sentence and named-entity measurements when the named model is installed. Neither mode trains a custom SEO quality classifier: doing that credibly requires a labeled, licensed corpus and an evaluated model. **Quality scores are auditable heuristics, not search-engine ranking scores.**
+
+Compare competitor page content using an imported keyword/URL/rank sample:
+
+~~~bash
+seo-fixer crawl https://example.com/ \
+  --keyword "coworking space" \
+  --serp-file examples/serp-results.csv \
+  --competitors-per-keyword 3 \
+  --output reports/comparison
+~~~
+
+SERP CSV format: \`keyword,url,rank\`. Rank values are user-supplied and are not verified by SEO Fixer. Example URLs and ranks in the repository are placeholders, not actual search results. External competitor requests are opt-in, bounded, robots-aware, and subject to target safety validation. Comparison metrics include sampled word counts, H2 counts, and recurring topical terms missing from the audited page. The tool never assumes that using a missing word improves rankings.
+
+**Important Google API update:** Google's Custom Search JSON API is closed to new customers and ends on **January 1, 2027** (https://developers.google.com/custom-search/v1/overview). Eligible existing customers may use the legacy adapter until the shutdown:
+
+~~~bash
+export GOOGLE_CSE_API_KEY="YOUR_EXISTING_API_KEY"
+export GOOGLE_CSE_ID="YOUR_ENGINE_ID"
+seo-fixer crawl https://example.com/ --keyword "coworking space" --legacy-google-serp
+~~~
+
+Do not commit API keys. For new projects, use the CSV import with results from an appropriately licensed SERP provider. Google Search Console queries are first-party site performance data, **not** competitor SERP rankings.
+
+Browse detectors: \`seo-fixer list-detectors\`. Run tests: \`pytest -q\`.
 
 ## Crawl settings
 
@@ -63,6 +109,8 @@ The crawler respects robots.txt. Disallowed pages are recorded but not fetched. 
 - `pages.csv`: extracted SEO metadata and crawl response observations.
 - `issues.csv`: findings with severity, URL, evidence, and recommended fix.
 - `report.md`: grouped, human-readable audit with suggested next steps.
+- `content.csv`: content metrics, heading counts, score dimensions, keywords and suggested improvements.
+- `competitor_gaps.csv`: optional per-keyword competitor samples and potential missing topic terms.
 
 Title, description and word-count thresholds are heuristic quality indicators, not Google ranking requirements. A disallowed robots.txt URL is not equivalent to a noindex directive.
 
@@ -74,12 +122,14 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 - `seo_fixer/detectors.py`: independently selectable detectors.
 - `seo_fixer/report.py`: export formats.
 - `seo_fixer/cli.py`: configuration and CLI.
+- `seo_fixer/content.py`: NLP and transparent quality heuristics.
+- `seo_fixer/competitors.py`: optional SERP imports, legacy Google adapter and robots-aware comparative crawling.
 
 ## Roadmap
 
 1. **Phase 1 (this release):** bounded crawler, robust baseline detectors, CLI, JSON/CSV/Markdown exports and tests.
-2. **Phase 2:** sitemap discovery, incremental crawl persistence, distributed scheduling, crawl history, retry queues and observability.
-3. **Phase 3:** performance (Core Web Vitals via CrUX/PageSpeed), structured data, mobile rendering, richer international SEO, screenshots.
+2. **Phase 2 (implemented):** content extraction, NLP metrics, heading/formatting audits, keyword targeting, explainable scoring, repeated-content proxy, and opt-in competitor comparisons. **Not included:** trained supervised SEO scoring or verified Google rankings.
+3. **Phase 3:** persistent crawl state, sitemaps, and distributed scheduling; performance (Core Web Vitals via CrUX/PageSpeed), structured data, mobile rendering, richer international SEO, screenshots.
 4. **Phase 4:** prioritization models trained on labeled issues, anomaly detection, searchable issue histories and change tracking.
 5. **Phase 5:** hosted multi-tenant dashboard, permissions, scheduled crawling, cloud workers, notifications and third-party integrations.
 
