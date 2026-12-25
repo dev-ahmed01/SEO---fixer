@@ -100,3 +100,14 @@ Feedback can be labeled true-positive/false-positive/unclear and inspected by ad
 **Not yet complete:** cloud rollout, domain/IdP setup, OAuth refresh, operational runbooks/SLOs, external security audit, database RLS, customer self-service data erasure, end-to-end performance/mobile validation against live sites, distributed scraping at millions of URLs, ML accuracy validation on real data and unattended CMS publishing.
 
 Sources: https://developers.google.com/analytics/devguides/reporting/data/v1/rest, https://developers.google.com/webmaster-tools/v1/searchanalytics/query, https://shopify.dev/docs/api/admin-graphql/latest, https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html
+
+
+## v0.6 migration / compatibility notes
+
+Before upgrading an existing v0.5 SaaS database, take a verified PostgreSQL backup, then apply Alembic revision 0002_gsc using the migration job. This adds the search_metrics table (organisation/site scoped; query/page/date metrics), and does not delete previous tables. For a new database, upgrade from zero to head.
+
+The Search performance portal currently uses a manual administrator-triggered GSC sync: authorized delegated GSC access token required, up to 1,000 page/query/date rows for a 1–31 day period, data ending at least three days ago. The source may provide only high-volume query rows. Position is an impression-weighted average, not a real-time localized rank.
+
+The access-log analyzer is intentionally local CLI only; do not upload raw customer logs to the SaaS. It removes raw IP, referrer, user-agent and request query strings from saved aggregates. Claimed Googlebot requests are not verified bot identities.
+
+A distributed crawler, live third-party backlink provider, ranking feed, full Google OAuth refresh and approved CMS publishing remain separate gated features.
