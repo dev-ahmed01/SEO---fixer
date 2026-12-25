@@ -14,7 +14,7 @@ def test_combined_gzip_log_preserves_no_personal_metadata(tmp_path):
     log = tmp_path / "access.log.gz"
     content = "".join([
         combined("192.0.2.1", "/", 200, "Googlebot/2.1"),
-        combined("192.0.2.2", "/broken?utm_campaign=summer", 404, "Bingbot/2"),
+        combined("192.0.2.2", "/broken?utm_campaign=summer&access_token=PRIVATE_QUERY_TOKEN", 404, "Bingbot/2"),
         combined("192.0.2.3", "/campaign?q=1", 301, "Mozilla/5"),
         combined("192.0.2.4", "https://outside.example/x", 200, "Googlebot"),
         "bad log line\n",
@@ -35,6 +35,7 @@ def test_combined_gzip_log_preserves_no_personal_metadata(tmp_path):
     assert "192.0.2" not in serialized
     assert "Mozilla/5" not in serialized
     assert "Googlebot/2.1" not in serialized
+    assert "PRIVATE_QUERY_TOKEN" not in serialized
     assert "claimed_googlebot" in serialized
     assert (dest / "daily_crawl_activity.csv").exists()
     assert (dest / "error_requests.csv").exists()
@@ -75,3 +76,14 @@ def test_jsonl_log_and_request_capping(tmp_path):
     assert result["lines_processed"] == 1
     assert result["agent_claims"]["claimed_googlebot"] == 1
     assert identify_user_agent("googlebot-like string") == "claimed_googlebot"
+
+
+
+def test_oversized_log_record_does_not_prevent_following_valid_request(tmp_path):
+    path = tmp_path / "malicious.log"
+    path.write_text("x" * 200_000 + "\n" + combined("192.0.2.7","/safe",200,"Mozilla"))
+    outcome = analyze_log_file(path, "https://example.com/", tmp_path / "aggregate")
+    assert outcome["lines_processed"] == 2
+    assert outcome["accepted_requests"] == 1
+    assert outcome["discarded"]["oversized_line"] == 1
+    assert "x" * 100 not in (tmp_path / "aggregate/log_report.json").read_text()
