@@ -3,6 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 RUN groupadd -g 10001 app && useradd -m -u 10001 -g 10001 app
 COPY . .
+RUN mkdir -p /data/artifacts && chown -R 10001:10001 /data
 RUN python -m pip install --upgrade pip && python -m pip install ".[service]"
 USER 10001:10001
 EXPOSE 8000
