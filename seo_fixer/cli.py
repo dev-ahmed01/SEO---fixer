@@ -99,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--legacy-google-serp", action="store_true")
     crawl.add_argument("--competitors-per-keyword", type=int, default=3)
 
+    crawl.add_argument("--sitemap-mode", choices=["none", "generic", "wordpress"], default="none", help="Optional robots-aware XML sitemap seeds")
     crawl.add_argument("--priority-file", type=Path, help="Precomputed URL priority CSV from previous crawl")
     crawl.add_argument("--pagespeed", action="store_true", help="Sample Google PageSpeed Insights")
     crawl.add_argument("--pagespeed-limit", type=int, default=3)
@@ -151,6 +152,7 @@ async def _execute(args, enabled: set[str] | None) -> tuple[dict, int]:
         user_agent=args.user_agent, render_js=args.render_js,
         check_external=args.check_external, external_limit=args.external_limit,
         allow_private=args.allow_private, priority_scores=priorities,
+        sitemap_mode=args.sitemap_mode,
     )
     if not 1 <= args.competitors_per_keyword <= 5 or not 1 <= args.graph_limit <= 5000:
         raise ValueError("Invalid competitors-per-keyword or graph-limit")
