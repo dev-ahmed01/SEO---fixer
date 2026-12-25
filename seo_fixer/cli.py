@@ -14,6 +14,7 @@ from .core import normalize_url
 from .crawler import CrawlConfig, Crawler, USER_AGENT
 from .detectors import RULES, detect
 from .report import export
+from .training import apply_trained_model, train_quality
 
 
 def read_keyword_map(path: Path) -> dict[str, list[str]]:
@@ -68,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--legacy-google-serp", action="store_true",
                         help="Existing Google Custom Search JSON API accounts only; sunset 2027-01-01")
     crawl.add_argument("--competitors-per-keyword", type=int, default=3)
+    crawl.add_argument("--quality-model", type=Path, help="Previously trained experimental spaCy model directory")
+    train = sub.add_parser("train-quality", help="Train an experimental model from an annotated content corpus")
+    train.add_argument("--corpus", type=Path, required=True, help="CSV: site,keyword,text,relevance,depth,uniqueness")
+    train.add_argument("--output", type=Path, required=True, help="New model directory (cannot overwrite)")
+    train.add_argument("--epochs", type=int, default=8)
+    train.add_argument("--seed", type=int, default=42)
     return parser
 
 
@@ -93,6 +100,8 @@ async def _execute(args, requested: set[str] | None) -> tuple[dict, int]:
         raise ValueError("Legacy Google provider accepts at most 10 target keywords")
     audit = await Crawler(cfg).crawl()
     analyze_audit(audit, targets, backend=args.nlp, model=args.spacy_model)
+    if args.quality_model:
+        apply_trained_model(audit, args.quality_model)
 
     comparisons: list[dict] = []
     if args.serp_file or args.legacy_google_serp:
@@ -116,6 +125,7 @@ async def _execute(args, requested: set[str] | None) -> tuple[dict, int]:
     settings = {
         **{key: value for key, value in asdict(cfg).items() if key != "start_url"},
         "nlp": args.nlp,
+        "quality_model_used": bool(args.quality_model),
         "spacy_model": args.spacy_model if args.nlp == "spacy" else None,
         "serp_source": ("manual_csv" if args.serp_file else
                         "legacy_google" if args.legacy_google_serp else "none"),
@@ -128,6 +138,15 @@ async def _execute(args, requested: set[str] | None) -> tuple[dict, int]:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "train-quality":
+        try:
+            metrics = train_quality(args.corpus, args.output, args.epochs, args.seed)
+        except (ValueError, RuntimeError, OSError) as exc:
+            parser.exit(2, f"SEO Fixer error: {exc}\n")
+        print(f"Trained experimental spaCy model with {metrics['training_examples']} examples; " +
+              f"held out {metrics['heldout_examples']} examples.")
+        print(f"Evaluation saved to {args.output / 'evaluation.json'}")
+        return 0
     if args.command == "list-detectors":
         for code, (severity, _) in sorted(RULES.items()):
             print(f"{code:28} {severity}")
