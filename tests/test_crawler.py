@@ -99,3 +99,11 @@ async def test_external_broken_link_is_opt_in():
     audit = await Crawler(config, httpx.MockTransport(handler)).crawl()
     assert audit.external_status["https://other.example/missing"] == 404
     assert "broken_external_link" in {i.code for i in detect(audit)}
+
+
+def test_non200_status_has_a_detector():
+    from seo_fixer.core import Audit, Page
+    audit = Audit("https://example.com/", pages=[
+        Page(url="https://example.com/", status=204, content_type="text/html")
+    ])
+    assert "unexpected_status" in {i.code for i in detect(audit)}
