@@ -58,7 +58,7 @@ def save_technical(output: str | Path, graph: dict,
     pcols = ["url", "strategy", "lab_score", "lab_lcp_ms", "lab_cls", "lab_tbt_ms",
              "field_lcp_ms", "field_inp_ms", "field_cls", "field_data_source", "error",
              "opportunities"]
-    mcols = ["url", "desktop_status", "mobile_status", "parity_jaccard",
+    mcols = ["url", "desktop_status", "mobile_status", "mobile_score", "parity_jaccard",
              "small_targets", "small_text", "scroll_width", "viewport_width",
              "flags", "error"]
     for name, rows, columns in (
