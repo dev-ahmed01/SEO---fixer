@@ -96,42 +96,38 @@ async def compare_competitors(
     per_keyword: int = 3,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[dict]:
-    """Compare fetched reference pages to matching target pages with keyword assignments.
-
-    Each external page is crawled with its own robots policy, a one-page cap, and
-    safe destination checks. No result is assumed to be a verified live SERP rank.
-    """
+    """Compare each target page to a bounded, opted-in sample of external references."""
     if not 1 <= per_keyword <= 5:
         raise ValueError("per_keyword must be between 1 and 5")
-    assigned = {
-        kw.casefold(): p
-        for p in audit.pages if p.content
-        for kw in p.content.get("keywords", {})
-    }
+    assigned: dict[str, list] = {}
+    for page in audit.pages:
+        if page.content:
+            for keyword in page.content.get("keywords", {}):
+                assigned.setdefault(keyword.casefold(), []).append(page)
     ranked: dict[str, list[Result]] = {}
-    for result in sorted(serp, key=lambda r: r.rank):
+    for result in sorted(serp, key=lambda item: item.rank):
         key = result.keyword.casefold()
         if key not in assigned or same_host(result.url, audit.start_url):
             continue
         group = ranked.setdefault(key, [])
         if len(group) < per_keyword and result.url not in {x.url for x in group}:
             group.append(result)
-    output = []
+
+    output: list[dict] = []
     cache: dict[str, dict | None] = {}
-    for kw, values in ranked.items():
-        page = assigned[kw]
-        compared = []
-        for result in values:
+    for keyword, references in ranked.items():
+        compared: list[dict] = []
+        for result in references:
             if result.url not in cache:
                 validate_target(result.url, allow_private)
-                config = CrawlConfig(
+                cfg = CrawlConfig(
                     start_url=result.url, max_pages=1, max_depth=0, delay=delay,
                     concurrency=1, allow_private=allow_private, timeout=12
                 )
-                comp_audit = await Crawler(config, transport).crawl()
-                analyze_audit(comp_audit)
-                competitor = next((p for p in comp_audit.pages if p.content), None)
-                cache[result.url] = (dict(competitor.content) if competitor else None)
+                competitor_audit = await Crawler(cfg, transport).crawl()
+                analyze_audit(competitor_audit)
+                page = next((p for p in competitor_audit.pages if p.content), None)
+                cache[result.url] = dict(page.content) if page else None
             details = cache[result.url]
             if details:
                 compared.append({
@@ -140,38 +136,38 @@ async def compare_competitors(
                     "h2_count": details["heading_counts"]["h2"],
                     "top_terms": details["top_terms"],
                 })
-        if not compared:
-            output.append({
-                "keyword": kw, "page_url": page.url, "competitors": [], "sample_size": 0,
-                "median_competitor_words": None, "median_competitor_h2": None,
-                "potential_topic_gaps": [],
-                "note": "No accessible competitor content; results cannot be compared."
-            })
-            continue
+
         occurrences = {}
-        for c in compared:
-            for term in set(c["top_terms"][:20]):
+        for reference in compared:
+            for term in set(reference["top_terms"][:20]):
                 occurrences[term] = occurrences.get(term, 0) + 1
-        own_terms = set(page.content.get("top_terms", []))
-        missing = [
-            term for term, frequency in sorted(
-                occurrences.items(), key=lambda x: (-x[1], x[0])
-            )
-            if frequency >= min(2, len(compared)) and term not in own_terms
-        ][:12]
-        row = {
-            "keyword": kw, "page_url": page.url,
-            "competitors": compared, "sample_size": len(compared),
-            "median_competitor_words": median(c["word_count"] for c in compared),
-            "median_competitor_h2": median(c["h2_count"] for c in compared),
-            "potential_topic_gaps": missing,
-            "note": "Directional only: SERP samples and content length do not establish ranking causation.",
-        }
-        output.append(row)
-        page.content.setdefault("competitor_gaps", []).append({
-            "keyword": kw, "compared_pages": len(compared),
-            "potential_topic_gaps": missing,
-            "median_competitor_words": row["median_competitor_words"],
-            "median_competitor_h2": row["median_competitor_h2"],
-        })
+        for page in assigned[keyword]:
+            own_terms = set(page.content.get("top_terms", []))
+            # A single competitor is too little evidence for a shared topical pattern.
+            missing = [
+                term for term, frequency in sorted(
+                    occurrences.items(), key=lambda item: (-item[1], item[0])
+                )
+                if frequency >= 2 and term not in own_terms
+            ][:12]
+            sample_size = len(compared)
+            row = {
+                "keyword": keyword, "page_url": page.url, "competitors": compared,
+                "sample_size": sample_size,
+                "median_competitor_words": median(x["word_count"] for x in compared) if compared else None,
+                "median_competitor_h2": median(x["h2_count"] for x in compared) if compared else None,
+                "potential_topic_gaps": missing,
+                "note": (
+                    "Directional only: user-provided ranks and content length do not establish ranking causation."
+                    if compared else "No accessible reference content; results cannot be compared."
+                ),
+            }
+            output.append(row)
+            if compared:
+                page.content.setdefault("competitor_gaps", []).append({
+                    "keyword": keyword, "compared_pages": sample_size,
+                    "potential_topic_gaps": missing,
+                    "median_competitor_words": row["median_competitor_words"],
+                    "median_competitor_h2": row["median_competitor_h2"],
+                })
     return output
