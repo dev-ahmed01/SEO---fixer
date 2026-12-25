@@ -25,6 +25,7 @@ def technical_issues(performance: list[dict], mobile: list[dict],
         "small_touch_targets": "Increase small interactive target hit areas; inspect before editing.",
         "small_mobile_text": "Review mobile text legibility and font sizing.",
         "mobile_check_unavailable": "Review Playwright setup and browser/network permissions.",
+        "unsupported_mobile_media": "Replace legacy Flash embeds with broadly supported HTML5 media.",
     }
     for raw in performance_issues(performance):
         if enabled is None or raw["code"] in enabled:
@@ -59,7 +60,7 @@ def save_technical(output: str | Path, graph: dict,
              "field_lcp_ms", "field_inp_ms", "field_cls", "field_data_source", "error",
              "opportunities"]
     mcols = ["url", "desktop_status", "mobile_status", "mobile_score", "parity_jaccard",
-             "small_targets", "small_text", "scroll_width", "viewport_width",
+             "small_targets", "small_text", "unsupported_media", "scroll_width", "viewport_width",
              "flags", "error"]
     for name, rows, columns in (
         ("performance.csv", performance, pcols),
