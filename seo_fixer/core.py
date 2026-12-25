@@ -144,6 +144,7 @@ def extract_html(url: str, html: str, status: int = 200,
     for a in soup.find_all("link"):
         if "alternate" in [token.lower() for token in a.get("rel", [])] and a.get("hreflang"):
             lang_tags.append({"lang": a.get("hreflang", ""), "href": a.get("href", "")})
+    heading_texts = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
     images = soup.find_all("img")
     links: list[Link] = []
     empty_anchors: list[str] = []
@@ -164,7 +165,7 @@ def extract_html(url: str, html: str, status: int = 200,
         for tag in soup.find_all(src=True):
             if tag.get("src", "").lower().startswith("http://"):
                 mixed.append(tag["src"])
-    for tag in soup(["script", "style", "noscript", "header", "footer", "nav"]):
+    for tag in soup(["script", "style", "noscript", "footer", "nav"]):
         tag.decompose()
     viewport = soup.find("meta", attrs={"name": re.compile(r"^viewport$", re.I)})
     header_robots = (headers or {}).get("x-robots-tag", "")
@@ -175,7 +176,7 @@ def extract_html(url: str, html: str, status: int = 200,
         content_type=(headers or {}).get("content-type", "text/html"),
         title=head_title.get_text(" ", strip=True) if head_title else "",
         description=(meta_desc.get("content", "") if meta_desc else "").strip(),
-        h1=[h.get_text(" ", strip=True) for h in soup.find_all("h1")],
+        h1=heading_texts,
         canonicals=[
             normalize_url(a["href"], url)
             for a in canonical_tags if a.get("href") and _valid_link(a["href"], url)
