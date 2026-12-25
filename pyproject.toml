@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 browser = ["playwright>=1.50,<2"]
+nlp = ["spacy>=3.7,<4"]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2"]
 
 [project.scripts]
