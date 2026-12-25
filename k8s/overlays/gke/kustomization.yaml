@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+patches:
+  - target:
+      kind: ServiceAccount
+      name: seo-api
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          iam.gke.io/gcp-service-account: seo-fixer-artifacts@REPLACE_PROJECT.iam.gserviceaccount.com
+  - target:
+      kind: ServiceAccount
+      name: seo-worker
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          iam.gke.io/gcp-service-account: seo-fixer-artifacts@REPLACE_PROJECT.iam.gserviceaccount.com
+  - target:
+      kind: ConfigMap
+      name: seo-fixer-settings
+    patch: |-
+      - op: replace
+        path: /data/OBJECT_STORE
+        value: gcs
+      - op: replace
+        path: /data/GCS_BUCKET
+        value: REPLACE_WITH_PRIVATE_GCS_BUCKET

@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+patches:
+  - target:
+      kind: ServiceAccount
+      name: seo-api
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          eks.amazonaws.com/role-arn: arn:aws:iam::REPLACE_ACCOUNT:role/seo-fixer-artifacts
+  - target:
+      kind: ServiceAccount
+      name: seo-worker
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          eks.amazonaws.com/role-arn: arn:aws:iam::REPLACE_ACCOUNT:role/seo-fixer-artifacts
+  - target:
+      kind: ConfigMap
+      name: seo-fixer-settings
+    patch: |-
+      - op: replace
+        path: /data/OBJECT_STORE
+        value: s3
+      - op: replace
+        path: /data/S3_BUCKET
+        value: REPLACE_WITH_PRIVATE_S3_BUCKET

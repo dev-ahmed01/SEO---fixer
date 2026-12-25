@@ -1,0 +1,39 @@
+# One-off example. Change metadata.name for a new schema migration revision.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seo-fixer-migrate-0001
+  namespace: seo-fixer
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: {app: seo-api, job: seo-fixer-migration}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: seo-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          image: ghcr.io/dev-ahmed01/seo-fixer-api:0.5.0
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef: {name: seo-fixer-settings}
+            - secretRef: {name: seo-api-secrets}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}

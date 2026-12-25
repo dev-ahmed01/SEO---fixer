@@ -1,0 +1,44 @@
+# Optional internal-only model inference. No public ingress.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seo-ml
+  namespace: seo-fixer
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: seo-ml}}
+  template:
+    metadata: {labels: {app: seo-ml}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: ml
+          image: ghcr.io/dev-ahmed01/seo-fixer-ml:0.5.0
+          ports: [{containerPort: 8010}]
+          envFrom:
+            - secretRef: {name: seo-ml-secrets}
+          env:
+            - {name: MODEL_DIR, value: /models/traffic}
+          volumeMounts:
+            - {name: model, mountPath: /models, readOnly: true}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      volumes:
+        - name: model
+          persistentVolumeClaim: {claimName: seo-trained-models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seo-ml
+  namespace: seo-fixer
+spec:
+  selector: {app: seo-ml}
+  ports:
+    - {port: 8010, targetPort: 8010}
