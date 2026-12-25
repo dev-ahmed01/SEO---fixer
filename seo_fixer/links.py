@@ -76,8 +76,11 @@ def graph_issues(audit: Audit, graph: dict, enabled: set[str] | None = None) -> 
         "unlinked_in_sample": ("low", "Check sitemap, analytics and navigation before concluding that this page is orphaned."),
         "deep_redirect_chain": ("medium", "Replace links with final destinations and reduce redirect hops."),
         "pagination_depth": ("low", "Review pagination navigation and indexable archives manually."),
+        "excessive_pagination": ("low", "Review pagination depth, canonical tags and crawl budget after validating the full site."),
     }
     result = []
+    paginated = [n for n in graph["nodes"] if n["pagination_pattern"]]
+    excessive_sample = len(paginated) >= 20
     for node in graph["nodes"]:
         signals = []
         if node["unlinked_in_sample"] and node["status"] == 200:
@@ -86,6 +89,8 @@ def graph_issues(audit: Audit, graph: dict, enabled: set[str] | None = None) -> 
             signals.append(("deep_redirect_chain", f"{node['redirect_hops']} redirect hops observed."))
         if node["pagination_pattern"] and node["outgoing"] == 0:
             signals.append(("pagination_depth", "Pagination-like URL has no crawled outgoing links."))
+        if excessive_sample and node["pagination_pattern"] and node["status"] == 200:
+            signals.append(("excessive_pagination", f"{len(paginated)} pagination-like URLs in this crawl sample."))
         for code, message in signals:
             if enabled is not None and code not in enabled:
                 continue
