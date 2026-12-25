@@ -22,12 +22,14 @@ class SiteCreate(BaseModel):
     max_pages: int = Field(default=100, ge=1, le=500)
     max_depth: int = Field(default=3, ge=0, le=8)
     frequency: Literal["manual", "daily", "weekly"] = "manual"
+    sitemap_mode: Literal["none", "generic", "wordpress"] = "none"
 
 class SiteUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=130)
     max_pages: int | None = Field(default=None, ge=1, le=500)
     max_depth: int | None = Field(default=None, ge=0, le=8)
     frequency: Literal["manual", "daily", "weekly"] | None = None
+    sitemap_mode: Literal["none", "generic", "wordpress"] | None = None
     keywords: list[str] | None = Field(default=None, max_length=20)
     competitors: list[str] | None = Field(default=None, max_length=10)
 
