@@ -14,6 +14,12 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
            settings: dict | None = None, comparisons: list[dict] | None = None) -> dict:
     directory = Path(output)
     directory.mkdir(parents=True, exist_ok=True)
+
+    def csv_safe(value: object) -> str:
+        raw = str(value)
+        # Protect spreadsheet users from formula injection in untrusted site text.
+        return "'" + raw if raw.lstrip().startswith(("=", "+", "-", "@")) else raw
+
     counts = Counter(i.code for i in issues)
     severities = Counter(i.severity for i in issues)
     summary = {
@@ -56,10 +62,6 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
         for issue in issues:
             writer.writerow({key: csv_safe(value) for key, value in asdict(issue).items()})
 
-    def csv_safe(value: object) -> str:
-        raw = str(value)
-        # Protect spreadsheet users from formula injection in untrusted site text.
-        return "'" + raw if raw.lstrip().startswith(("=", "+", "-", "@")) else raw
 
     with (directory / "content.csv").open("w", newline="", encoding="utf-8-sig") as fp:
         columns = [
