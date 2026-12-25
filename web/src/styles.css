@@ -20,3 +20,11 @@
 .full-screen,.configure{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:25px}.full-screen p,.configure p{max-width:470px;color:#92929b}.full-screen small{color:#aaa}.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:1150px){.stats{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}.sidebar{width:200px;min-width:200px}.content{padding:27px}.top{padding:0 27px}}
 @media(max-width:720px){.shell{display:block}.sidebar{position:static;height:auto;width:100%;min-width:0;padding:9px 13px;flex-direction:row;align-items:center;overflow-x:auto}.brand{padding:0 12px 0 0;white-space:nowrap;font-size:13px}.brand small,.overline,.sidebar-bottom{display:none}.sidebar nav{flex-direction:row;gap:3px}.nav-item{width:auto;white-space:nowrap;padding:10px;font-size:11px;gap:6px}.top{height:60px;padding:0 14px}.top select{max-width:140px}.content{padding:21px 14px}.heading h1{font-size:26px}.stats{gap:10px}.stat{padding:15px}.stat strong{font-size:23px}.card{padding:18px}.heading{align-items:flex-start}.filters{flex-direction:column;align-items:stretch}.report-stats div{padding:11px}}
+
+/* Search Console history */
+.query-table{overflow:auto;max-height:440px}
+.query-table table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+.query-table th,.query-table td{padding:12px 10px;border-bottom:1px solid #eee}
+.query-table th{position:sticky;top:0;background:#fff;color:#777;font-size:11px;font-weight:800}
+.query-table td:first-child{max-width:350px;overflow-wrap:anywhere;font-weight:600}
+.query-table td:not(:first-child){white-space:nowrap;font-variant-numeric:tabular-nums}
