@@ -228,3 +228,49 @@ def test_integration_change_event_is_queued_without_publishing(ctx):
         events = db.query(Delivery).all()
         assert len(events) == 1
         assert events[0].event == "integration.changed"
+
+
+
+def test_tenant_scoped_search_console_history_and_repeatable_sync(ctx):
+    from datetime import datetime, timedelta, timezone
+    import seo_fixer_service.api as endpoints
+    client, Session, current, monkeypatch = ctx
+    oid = org(client, "Search Performance Team")
+    record = site(client, oid)
+    verify(client, oid, record, monkeypatch)
+    integration = client.post(f"/v1/organizations/{oid}/integrations", json={
+        "site_id": record["id"], "provider": "gsc",
+        "config": {"property_url": "sc-domain:example.com"},
+        "credentials": {"access_token": "AUTHORIZED_READ_ONLY"},
+    })
+    assert integration.status_code == 201, integration.text
+    day = datetime.now(timezone.utc).date() - timedelta(days=5)
+    calls = []
+    async def mock_pull(site_url, property_url, access_token, start, end):
+        calls.append((site_url, property_url, start, end))
+        return [{
+            "date": day, "url": "https://example.com/offices",
+            "query": "office spaces", "clicks": 12,
+            "impressions": 150, "position": 4.5,
+        }], False
+    monkeypatch.setattr(endpoints, "fetch_search_rows", mock_pull)
+    sync_url = f"/v1/organizations/{oid}/sites/{record['id']}/search-performance/sync"
+    one = client.post(sync_url)
+    assert one.status_code == 200, one.text
+    assert one.json()["synced_rows"] == 1
+    assert client.post(sync_url).status_code == 200  # idempotent upsert
+    lookup = client.get(f"/v1/organizations/{oid}/sites/{record['id']}/search-performance")
+    assert lookup.status_code == 200, lookup.text
+    data = lookup.json()
+    assert data["rows_considered"] == 1
+    assert data["top_queries"][0]["average_position"] == 4.5
+    assert "not a live" in data["position_note"]
+    filter_result = client.get(
+        f"/v1/organizations/{oid}/sites/{record['id']}/search-performance?keyword=not-present"
+    ).json()
+    assert filter_result["top_queries"] == []
+    current["actor"] = Principal("another-subject", "user")
+    other = org(client, "Competitor Team")
+    assert client.post(sync_url).status_code == 403
+    assert client.get(f"/v1/organizations/{oid}/sites/{record['id']}/search-performance").status_code == 403
+    assert client.get(f"/v1/organizations/{other}/sites/{record['id']}/search-performance").status_code == 404
