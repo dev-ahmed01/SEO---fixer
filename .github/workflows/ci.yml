@@ -67,3 +67,18 @@ jobs:
         run: |
           python -m compileall -q seo_fixer_service
           python -c "from seo_fixer_service.api import app; print(app.title)"
+
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        working-directory: web
+        run: npm install --no-audit --no-fund
+      - name: Build React portal
+        working-directory: web
+        run: npm run build
