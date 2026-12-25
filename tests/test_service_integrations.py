@@ -1,5 +1,9 @@
 import httpx
 import pytest
+pytest.importorskip("fastapi")
+pytest.importorskip("sqlalchemy")
+pytest.importorskip("cryptography")
+pytest.importorskip("dns")
 
 from seo_fixer_service.integrations import validate_integration, read_integration
 from seo_fixer_service.webhooks import queue_event, dispatch_pending
