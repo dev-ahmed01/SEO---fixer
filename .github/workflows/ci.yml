@@ -50,3 +50,20 @@ jobs:
         run: python -m pip install -e ".[dev,ml]"
       - name: Run ranking, anomalies and LightGBM integration tests
         run: python -m pytest -q tests/test_ml_optional.py
+
+
+  service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SaaS and test dependencies
+        run: python -m pip install -e ".[dev,service]"
+      - name: API and tenant isolation checks
+        run: python -m pytest -q tests/test_service_api.py tests/test_service_integrations.py
+      - name: Service imports and schema checks
+        run: |
+          python -m compileall -q seo_fixer_service
+          python -c "from seo_fixer_service.api import app; print(app.title)"
