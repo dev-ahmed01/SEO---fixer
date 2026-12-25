@@ -51,6 +51,21 @@ RULES: dict[str, tuple[str, str]] = {
     "keyword_stuffing": ("medium", "Reduce unnatural repetition; density is not a search-engine target."),
     "target_keyword_overlap": ("info", "Review whether multiple URLs intentionally target the same keyword."),
     "competitor_topic_gap": ("info", "Evaluate suggested competitor topic terms for relevance before adding."),
+    "unlinked_in_sample": ("low", "Compare crawled links with sitemap and analytics before concluding a page is orphaned."),
+    "deep_redirect_chain": ("medium", "Update internal links to final canonical destinations."),
+    "pagination_depth": ("low", "Review pagination, indexing and navigability."),
+    "pagespeed_unavailable": ("info", "Check API access, quotas and retry later."),
+    "low_lab_performance": ("medium", "Inspect Lighthouse recommendations and representative sample runs."),
+    "field_vital_needs_review": ("medium", "Review field LCP, INP and CLS in the appropriate device segment."),
+    "mobile_http_error": ("high", "Check mobile user-agent serving and routing."),
+    "mobile_redirect_mismatch": ("medium", "Avoid mobile-only redirects to unrelated pages."),
+    "mobile_content_parity": ("medium", "Compare key content exposed on desktop and mobile."),
+    "mobile_horizontal_overflow": ("medium", "Ensure layout fits the mobile viewport."),
+    "small_touch_targets": ("low", "Review touch-target hit areas manually."),
+    "small_mobile_text": ("low", "Review text legibility at typical mobile widths."),
+    "mobile_check_unavailable": ("info", "Inspect optional Chromium install and browser worker networking."),
+    "page_metric_outlier": ("info", "Compare unusual pages against their page type before changes."),
+    "historical_regression": ("medium", "Review previous and current snapshots before making changes."),
 
 }
 
