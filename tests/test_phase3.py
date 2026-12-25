@@ -97,10 +97,11 @@ def test_mobile_parity_flags_and_no_official_mft_claim():
     mobile = {"status": 404, "final_url": "https://example.com/mobile-other",
               "text": " ".join(f"other{i}" for i in range(50)),
               "scroll_width": 480, "viewport_width": 390,
-              "small_targets": 3, "small_text": 2}
+              "small_targets": 3, "small_text": 2, "unsupported_media": 1}
     output = assess_mobile_snapshots("https://example.com/a", desktop, mobile)
     assert {"mobile_http_error", "mobile_redirect_mismatch", "mobile_content_parity",
             "mobile_horizontal_overflow", "small_touch_targets", "small_mobile_text"} <= set(output["flags"])
+    assert "unsupported_mobile_media" in output["flags"]
     assert "not_google_mft" in output["method"]
     assert output["mobile_score"] < 50
 
