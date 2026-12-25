@@ -102,6 +102,7 @@ def test_mobile_parity_flags_and_no_official_mft_claim():
     assert {"mobile_http_error", "mobile_redirect_mismatch", "mobile_content_parity",
             "mobile_horizontal_overflow", "small_touch_targets", "small_mobile_text"} <= set(output["flags"])
     assert "not_google_mft" in output["method"]
+    assert output["mobile_score"] < 50
 
 
 def test_history_and_advanced_artifacts(tmp_path):
