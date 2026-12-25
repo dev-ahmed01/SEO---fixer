@@ -9,3 +9,5 @@ build/
 reports/
 .env
 .DS_Store
+
+models/
