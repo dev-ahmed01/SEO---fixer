@@ -35,6 +35,25 @@ OUTPUT_FILES = {
 def claim_job(db: Session) -> CrawlJob | None:
     """Lock and claim one job; SKIP LOCKED supported by PostgreSQL."""
     current = now()
+    # Terminally fail abandoned jobs that have exhausted their retry budget.
+    stranded = db.scalars(
+        select(CrawlJob).where(
+            CrawlJob.status == "running",
+            CrawlJob.attempts >= 3,
+            CrawlJob.lease_until < current,
+        ).limit(20).with_for_update(skip_locked=True)
+    ).all()
+    for expired in stranded:
+        expired.status = "failed"
+        expired.lease_until = None
+        expired.finished_at = current
+        expired.error = "Worker lease expired after final attempt"
+        queue_event(db, expired.organization_id, "crawl.failed", {
+            "job_id": expired.id, "site_id": expired.site_id,
+            "message": "Worker stopped before completing its final attempt",
+        })
+    if stranded:
+        db.commit()
     candidates = (
         select(CrawlJob).where(
             or_(
