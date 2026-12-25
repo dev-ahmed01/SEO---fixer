@@ -7,6 +7,13 @@ from .core import Audit, Issue, Page, same_host
 
 # Advisory thresholds are heuristics, not search-engine ranking requirements.
 RULES: dict[str, tuple[str, str]] = {
+
+    "jsonld_malformed": ("medium", "Repair malformed JSON-LD syntax and test with a structured-data validator."),
+    "jsonld_oversized": ("info", "Review unusually large JSON-LD blocks separately."),
+    "jsonld_invalid_root": ("medium", "Use JSON objects or arrays of objects for JSON-LD."),
+    "jsonld_missing_context": ("low", "Declare @context when this is a standalone JSON-LD description."),
+    "jsonld_missing_type": ("low", "Review whether this structured-data item needs @type."),
+    "jsonld_unrecognized_context": ("info", "Review this non-schema.org context for intended consumers."),
     "fetch_failed": ("high", "Inspect DNS, TLS and server access logs; retry this URL."),
     "http_error": ("high", "Restore the page or permanently redirect to a relevant live URL."),
     "unexpected_status": ("medium", "Check whether a non-200 success or redirect response is intentional."),
