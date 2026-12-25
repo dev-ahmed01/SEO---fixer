@@ -53,6 +53,7 @@ class Site(Base):
     next_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     max_pages: Mapped[int] = mapped_column(Integer, default=100)
     max_depth: Mapped[int] = mapped_column(Integer, default=3)
+    sitemap_mode: Mapped[str] = mapped_column(String(20), default="none")
     keywords: Mapped[list] = mapped_column(JSON, default=list)
     competitors: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
