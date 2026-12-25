@@ -65,6 +65,7 @@ export default function App(){
   const [secret,setSecret]=useState(null)
   const [memberSub,setMemberSub]=useState('')
   const [memberRole,setMemberRole]=useState('viewer')
+  const [feedbackSummary,setFeedbackSummary]=useState(null)
 
   const org=organizations.find(x=>x.id===orgId)
   const editor=['owner','admin','editor'].includes(org?.role)
@@ -97,6 +98,7 @@ export default function App(){
   },[orgId,api])
   useEffect(()=>{if(auth.isAuthenticated)loadOrgs().catch(e=>notify(e.message))},[auth.isAuthenticated,loadOrgs])
   useEffect(()=>{refresh().catch(e=>notify(e.message))},[refresh])
+  useEffect(()=>{if(orgId&&view==='Feedback'&&['owner','admin'].includes(organizations.find(x=>x.id===orgId)?.role)){api('/v1/organizations/'+orgId+'/feedback/summary').then(setFeedbackSummary).catch(e=>notify(e.message))}},[orgId,view,api,organizations])
   const openJob=async job=>{
     setSelectedJob(job);setReport(null);setGraph(null)
     if(job.status!=='completed')return
@@ -350,6 +352,12 @@ export default function App(){
         {orgId&&view==='Feedback'&&<section><div className="heading"><div><span className="eyebrow">QUALITY CONTROL</span><h1>Improve detectors</h1>
           <p>Flag false positives, then review feedback before any training or rule changes.</p></div></div>
           <Card heading="Human-approved improvements"><p>Open an audit and flag a specific issue. Feedback is not automatically fed into ML training or production fixes.</p>
+            {feedbackSummary&&<><p className="muted">Editorial labels submitted: {feedbackSummary.total_feedback}. These are self-selected reviews, not a measured overall precision score.</p>
+              {(feedbackSummary.detectors||[]).map(d=><div className="list-row" key={d.code}>
+                <AlertTriangle size={16}/><span><strong>{d.code.replaceAll('_',' ')}</strong>
+                <small>{d.counts.false_positive} false-positive reports · {d.counts.true_positive} true-positive reports</small></span>
+                {d.needs_review&&<Badge>Needs review</Badge>}
+              </div>)}</>}
             <Btn secondary onClick={()=>setView('Audits')}>Review audit findings <ArrowRight size={16}/></Btn></Card></section>}
         {orgId&&view==='Settings'&&<section><div className="heading"><div><span className="eyebrow">ACCESS MANAGEMENT</span><h1>Settings</h1>
           <p>Manage organisation roles and account permissions.</p></div></div>
