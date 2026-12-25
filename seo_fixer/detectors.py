@@ -1,0 +1,150 @@
+"""Selective issue detectors with stable IDs, severity, and remediation guidance."""
+from __future__ import annotations
+
+from collections import defaultdict
+
+from .core import Audit, Issue, Page, same_host
+
+# Advisory thresholds are heuristics, not search-engine ranking requirements.
+RULES: dict[str, tuple[str, str]] = {
+    "fetch_failed": ("high", "Inspect DNS, TLS and server access logs; retry this URL."),
+    "http_error": ("high", "Restore the page or permanently redirect to a relevant live URL."),
+    "redirected": ("low", "Update internal links to point directly to the final canonical URL."),
+    "robots_blocked": ("info", "Review robots.txt only if this URL should be discoverable."),
+    "missing_title": ("high", "Write a unique, descriptive HTML title for this page."),
+    "short_title": ("low", "Consider adding useful context to the page title."),
+    "long_title": ("low", "Consider shortening the title while keeping its most important terms."),
+    "missing_description": ("medium", "Write a unique meta description that accurately summarizes the page."),
+    "short_description": ("low", "Consider a more informative meta description."),
+    "long_description": ("low", "Consider making the meta description more concise."),
+    "missing_h1": ("medium", "Add a clear primary heading reflecting the page content."),
+    "multiple_h1": ("low", "Review the heading hierarchy and avoid ambiguous primary headings."),
+    "missing_canonical": ("medium", "Add an absolute canonical URL when canonicalization is needed."),
+    "multiple_canonicals": ("high", "Provide one unambiguous rel=canonical URL."),
+    "external_canonical": ("medium", "Verify this cross-domain canonical is intentional."),
+    "nonself_canonical": ("low", "Confirm the canonical target is the preferred indexable page."),
+    "noindex": ("info", "Confirm this intentional exclusion from search results."),
+    "nofollow": ("info", "Confirm the page-wide nofollow directive is intentional."),
+    "missing_html_lang": ("low", "Set an appropriate language code on the html element."),
+    "missing_viewport": ("medium", "Add a responsive viewport meta tag for mobile browsers."),
+    "thin_content": ("low", "Ensure the page has enough unique, helpful content for its purpose."),
+    "images_missing_alt": ("medium", "Provide appropriate alt text for informative images; use empty alt for decorative ones."),
+    "empty_anchor": ("low", "Give links discernible text or an accessible label."),
+    "mixed_content": ("medium", "Serve page resources over HTTPS."),
+    "hreflang_missing_href": ("medium", "Give each alternate hreflang a valid destination URL."),
+    "broken_internal_link": ("high", "Replace or repair links to missing or failing internal URLs."),
+    "broken_external_link": ("medium", "Update or remove links returning a confirmed 404 or 410."),
+    "duplicate_title": ("medium", "Differentiate page titles based on each page's search intent."),
+    "duplicate_description": ("low", "Write page-specific descriptions rather than reusing boilerplate."),
+    "render_failed": ("low", "Check JavaScript/browser errors and compare server-rendered HTML."),
+}
+
+
+def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
+    if enabled is not None:
+        unknown = enabled - RULES.keys()
+        if unknown:
+            raise ValueError("Unknown detectors: " + ", ".join(sorted(unknown)))
+    issues: list[Issue] = []
+    statuses: dict[str, int] = {}
+    for page in audit.pages:
+        statuses[page.url] = page.status
+        if page.final_url:
+            statuses[page.final_url] = page.status
+
+    def add(code: str, page: Page, message: str, evidence: str = "") -> None:
+        if enabled is not None and code not in enabled:
+            return
+        severity, fix = RULES[code]
+        issues.append(Issue(code, severity, page.url, message, fix, evidence))
+
+    titles: dict[str, list[Page]] = defaultdict(list)
+    descriptions: dict[str, list[Page]] = defaultdict(list)
+    for p in audit.pages:
+        if p.error == "blocked_by_robots":
+            add("robots_blocked", p, "URL disallowed by robots.txt.")
+            continue
+        if p.error:
+            add("fetch_failed", p, "URL could not be fetched.", p.error)
+            continue
+        if p.status >= 400:
+            add("http_error", p, f"Page responded with HTTP {p.status}.", str(p.status))
+            continue
+        if p.redirects:
+            add("redirected", p, f"Page redirected {p.redirects} time(s).", p.final_url)
+        if "html" not in p.content_type.lower():
+            continue
+        if p.render_error:
+            add("render_failed", p, "Browser rendering failed; HTTP HTML was analyzed.", p.render_error)
+        if not p.title:
+            add("missing_title", p, "HTML title is missing.")
+        else:
+            if len(p.title) < 30:
+                add("short_title", p, f"Title has {len(p.title)} characters.", p.title)
+            if len(p.title) > 60:
+                add("long_title", p, f"Title has {len(p.title)} characters.", p.title)
+            titles[p.title.casefold().strip()].append(p)
+        if not p.description:
+            add("missing_description", p, "Meta description is missing.")
+        else:
+            if len(p.description) < 70:
+                add("short_description", p, f"Description has {len(p.description)} characters.")
+            if len(p.description) > 160:
+                add("long_description", p, f"Description has {len(p.description)} characters.")
+            descriptions[p.description.casefold().strip()].append(p)
+        if not p.h1:
+            add("missing_h1", p, "No H1 heading found.")
+        if len(p.h1) > 1:
+            add("multiple_h1", p, f"{len(p.h1)} H1 headings found.")
+        if not p.canonicals:
+            add("missing_canonical", p, "No canonical URL found.")
+        elif len(p.canonicals) > 1:
+            add("multiple_canonicals", p, "Multiple canonical links found.", ", ".join(p.canonicals[:3]))
+        for canonical in p.canonicals:
+            if not same_host(canonical, audit.start_url):
+                add("external_canonical", p, "Canonical points outside this site.", canonical)
+            elif canonical != p.final_url:
+                add("nonself_canonical", p, "Canonical differs from fetched URL.", canonical)
+        directives = {part.strip() for part in p.robots.replace(";", ",").split(",")}
+        if "noindex" in directives or any(d.startswith("noindex") for d in directives):
+            add("noindex", p, "Page contains an indexing exclusion directive.", p.robots)
+        if "nofollow" in directives:
+            add("nofollow", p, "Page contains a page-wide nofollow directive.", p.robots)
+        if not p.language:
+            add("missing_html_lang", p, "HTML lang attribute is missing.")
+        if not p.viewport:
+            add("missing_viewport", p, "Mobile viewport meta tag is missing.")
+        if p.word_count < 150:
+            add("thin_content", p, f"Page contains approximately {p.word_count} words.")
+        if p.images_without_alt:
+            add("images_missing_alt", p, f"{len(p.images_without_alt)} images have no alt attribute.",
+                ", ".join(p.images_without_alt[:5]))
+        if p.empty_anchor_urls:
+            add("empty_anchor", p, f"{len(p.empty_anchor_urls)} links have no accessible name.",
+                ", ".join(p.empty_anchor_urls[:5]))
+        if p.mixed_content_urls:
+            add("mixed_content", p, f"{len(p.mixed_content_urls)} HTTP resources on HTTPS page.",
+                ", ".join(p.mixed_content_urls[:5]))
+        if any(not h.get("href") for h in p.hreflang):
+            add("hreflang_missing_href", p, "Some hreflang alternatives lack an href.")
+        for link in p.links:
+            if same_host(link.url, audit.start_url):
+                code = statuses.get(link.url)
+                if code is not None and code >= 400:
+                    add("broken_internal_link", p, f"Internal link returns HTTP {code}.", link.url)
+            elif audit.external_status.get(link.url) in {404, 410}:
+                add("broken_external_link", p, "External link points to a missing resource.", link.url)
+
+    for group, code, label in (
+        (titles, "duplicate_title", "title"),
+        (descriptions, "duplicate_description", "meta description"),
+    ):
+        for pages in group.values():
+            if len(pages) > 1:
+                for p in pages:
+                    add(code, p, f"Same {label} appears on {len(pages)} crawled pages.",
+                        ", ".join(other.url for other in pages[:4]))
+    return sorted(issues, key=lambda issue: (
+        {"high": 0, "medium": 1, "low": 2, "info": 3}[issue.severity],
+        issue.code, issue.url, issue.evidence
+    ))
