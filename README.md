@@ -256,6 +256,23 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 - `seo_fixer/rank_study.py`: offline noncausal ranking associations.
 - `seo_fixer/recommendations.py`: review-only issue prioritization.
 
+## Research-led v0.6 increment
+
+The documented goal is a broad SEO platform; this milestone adds three concrete building blocks while preserving the HTTPX + Playwright crawler and React/FastAPI architecture.
+
+- **JSON-LD technical auditing:** bounded JSON-LD extraction, types, parse errors and conservative warnings. It is not Google's Rich Results Test and does not promise eligibility.
+- **Historical GSC reporting:** tenant-isolated date/page/query observations, weighted average position, clicks and impressions, 90-day chart in the React Search performance section; bounded and manual syncs require an authorised existing GSC integration. Coverage is a partial Search Console top-row sample, not live SERP tracking.
+- **Access-log analysis:** local Apache/Nginx combined and JSONL (plain/gzip) CLI with error URL counts, crawler-like request summaries and bounded crawl overlap. Raw IPs, referrers, user agents and URL query values are not saved. Googlebot labels are unverified.
+
+Commands:
+
+    seo-fixer crawl https://example.com --max-pages 100 --output reports/site
+    seo-fixer analyze-logs --site-url https://example.com --log-file /private/access.log.gz --crawl-summary reports/site/summary.json --output reports/logs
+
+The SaaS database adds an Alembic revision named 0002_gsc for Search Console history. Run migration before restarting a deployed API.
+
+See [research-informed product blueprint](docs/PRODUCT_BLUEPRINT.md) for the 10-feature status matrix, milestone gates, evaluation rules, and architecture priorities.
+
 ## Phase 5 — SaaS beta foundation
 
 This repository now has a **multi-tenant FastAPI service**, React/OIDC portal, PostgreSQL-backed job queue and scheduler, AWS S3/GCP GCS artifact storage, signed outgoing webhooks, API-key/RBAC management, read-only WordPress, Shopify, GA4 and GSC adapters, DNS site verification, and optional private ML inference. SaaS components are **pre-production** and do not imply cloud deployment or regulatory/security certification.
