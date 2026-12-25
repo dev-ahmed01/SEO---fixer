@@ -76,3 +76,46 @@ def save_technical(output: str | Path, graph: dict,
                                  else row.get(key, ""))
                     for key in columns
                 })
+
+
+
+def append_technical_summary(output: str | Path, graph: dict,
+                             performance: list[dict], mobile: list[dict]) -> None:
+    """Append technical observations to the human-readable report after base export."""
+    from statistics import mean
+    dest = Path(output) / "report.md"
+    if not dest.is_file():
+        return
+    lines = ["", "## Link architecture", "",
+             f"- Observed pages: {len(graph.get('nodes', []))}",
+             f"- Observed internal edges: {len(graph.get('edges', []))}",
+             f"- Pages with no sampled inbound links: {sum(bool(n.get('unlinked_in_sample')) for n in graph.get('nodes', []))}",
+             "- This is only a sampled crawl graph; link_flow is not Google's PageRank.",
+             "", "## PageSpeed Insights samples", ""]
+    good = [x for x in performance if isinstance(x.get("lab_score"), (int, float))]
+    if good:
+        lines.append(f"- Successful Lighthouse lab samples: {len(good)}")
+        lines.append(f"- Mean sampled Lighthouse performance: {round(mean(x['lab_score'] for x in good))}/100")
+        for row in good[:10]:
+            lines.append(
+                f"- {row['url']} ({row['strategy']}): lab score {row['lab_score']}/100, "
+                f"lab LCP {row.get('lab_lcp_ms', 'n/a')} ms, field INP {row.get('field_inp_ms', 'n/a')} ms"
+            )
+        lines.append("- Field data may be URL-level, origin-level or unavailable; see performance.csv.")
+    else:
+        lines.append("- No successful PSI samples in this audit.")
+    lines += ["", "## Mobile/desktop sample checks", ""]
+    available = [x for x in mobile if isinstance(x.get("mobile_score"), (int, float))]
+    if available:
+        lines.append(f"- Browser comparison samples: {len(available)}")
+        lines.append(f"- Mean heuristic mobile score: {round(mean(x['mobile_score'] for x in available))}/100")
+        for row in available[:10]:
+            lines.append(
+                f"- {row['url']}: heuristic {row['mobile_score']}/100; "
+                f"flags: {', '.join(row.get('flags', [])) or 'none'}"
+            )
+        lines.append("- These are heuristic indicators, not Google's retired Mobile-Friendly Test.")
+    else:
+        lines.append("- No successful mobile/desktop browser comparisons.")
+    with dest.open("a", encoding="utf-8") as fp:
+        fp.write("\n" + "\n".join(lines) + "\n")
