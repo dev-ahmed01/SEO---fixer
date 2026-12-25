@@ -101,13 +101,15 @@ class Crawler:
             self._last_request[host] = monotonic()
 
     async def _fetch(self, url: str, *, method: str = "GET", in_scope: bool = True,
-                     robots_delay: float = 0) -> tuple[str, int, str, dict[str, str], int, int]:
+                     robots_delay: float = 0, respect_robots: bool = True) -> tuple[str, int, str, dict[str, str], int, int]:
         started = monotonic()
         current = url
         for redirects in range(6):
             validate_target(current, self.config.allow_private)
             if in_scope and not same_host(current, self.config.start_url):
                 raise ValueError("Redirect left the allowed hostname")
+            if respect_robots and not self.policy.allowed(current, self.config.user_agent):
+                raise ValueError('Disallowed redirect target by robots.txt')
             await self._pace(current, max(self.config.delay, robots_delay))
             async with self.client.stream(method, current, follow_redirects=False) as response:
                 if response.status_code in {301, 302, 303, 307, 308} and response.headers.get("location"):
@@ -129,7 +131,7 @@ class Crawler:
         parsed = urlsplit(self.config.start_url)
         url = parsed.scheme + "://" + parsed.netloc + "/robots.txt"
         try:
-            _, status, body, _, _, _ = await self._fetch(url)
+            _, status, body, _, _, _ = await self._fetch(url, respect_robots=False)
         except (httpx.HTTPError, ValueError, OSError):
             return RobotsPolicy(default_allow=False)
         if status == 200:
@@ -194,7 +196,7 @@ class Crawler:
                             for link in page.links:
                                 await enqueue(link.url, depth + 1)
                         except (httpx.HTTPError, ValueError, OSError) as exc:
-                            audit.pages.append(Page(url=url, error=type(exc).__name__ + ": " + str(exc)[:160]))
+                            audit.pages.append(Page(url=url, error="blocked_by_robots" if "Disallowed redirect target" in str(exc) else type(exc).__name__ + ": " + str(exc)[:160]))
                     finally:
                         queue.task_done()
 
@@ -222,9 +224,9 @@ class Crawler:
                 async def inspect(url: str) -> None:
                     async with sem:
                         try:
-                            _, status, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False)
+                            _, status, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False, respect_robots=False)
                             if status in {405, 501}:
-                                _, status, _, _, _, _ = await self._fetch(url, in_scope=False)
+                                _, status, _, _, _, _ = await self._fetch(url, in_scope=False, respect_robots=False)
                             audit.external_status[url] = status
                         except (httpx.HTTPError, ValueError, OSError):
                             audit.external_status[url] = 0
