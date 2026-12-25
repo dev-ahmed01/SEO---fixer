@@ -256,13 +256,27 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 - `seo_fixer/rank_study.py`: offline noncausal ranking associations.
 - `seo_fixer/recommendations.py`: review-only issue prioritization.
 
+## Phase 5 — SaaS beta foundation
+
+This repository now has a **multi-tenant FastAPI service**, React/OIDC portal, PostgreSQL-backed job queue and scheduler, AWS S3/GCP GCS artifact storage, signed outgoing webhooks, API-key/RBAC management, read-only WordPress, Shopify, GA4 and GSC adapters, DNS site verification, and optional private ML inference. SaaS components are **pre-production** and do not imply cloud deployment or regulatory/security certification.
+
+- Deployment and cloud setup: [Deployment runbook](docs/DEPLOYMENT.md)
+- Local containers: Dockerfile.api, Dockerfile.ml, web/Dockerfile and compose.yaml
+- AWS EKS/GCP GKE: k8s/base and overlays
+- API reference: FastAPI /docs and /openapi.json after starting the service
+- API tests: install with Python optional extras service and dev; run pytest
+- Frontend: cd web; npm install; npm run build
+- XML sitemaps: --sitemap-mode generic or --sitemap-mode wordpress (disabled by default)
+
+The **proposed** one-click CMS content updates are **not automatically applied**. Any production CMS write path needs explicit approval, revision checks and rollback. OAuth installation/token refresh and stronger egress controls remain work for general availability.
+
 ## Roadmap and verification
 
 1. **Phase 1 (implemented):** respectful bounded crawler and base audit reports.
 2. **Phase 2 (implemented):** explainable content metrics, keyword targeting and optional competitor samples.
 3. **Phase 3 (implemented as local modules):** sampled link graph and D3 visualization, PageSpeed v5 API adapter, mobile browser heuristics, SQLite crawl history and local Streamlit dashboard.
 4. **Phase 4 (experimental tools):** optional LightGBM prediction/training, local Transformer intent training, anomaly diagnostics, non-causal rank associations, and human-reviewed fix proposals.
-5. **Further production work:** distributed scheduler, real-world performance/mobile integration testing, licensed labeled training data, external validation, authentication/permissions, secure worker isolation and deployment.
+5. **Phase 5 (beta foundation):** cloud deployment templates, multi-tenant API and portal, read-only CMS/analytics adapters, scheduler, signed webhooks and issue feedback. **Further production work:** distributed scheduler, real-world performance/mobile integration testing, licensed labeled training data, external validation, authentication/permissions, secure worker isolation and deployment.
 
 Do not claim readiness for million-page crawling until persistent queues, deduplication storage, global rate controls, failure recovery and operational safeguards are implemented.
 
