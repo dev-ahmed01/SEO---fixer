@@ -60,7 +60,7 @@ def job_or_404(db: Session, org_id: str, job_id: str) -> CrawlJob:
 def site_data(site: Site) -> dict:
     return {
         "id": site.id, "organization_id": site.organization_id, "name": site.name,
-        "url": site.url, "verified": bool(site.verified_at),
+        "url": site.url, "verified": verified(site),
         "verification_name": "_seo-fixer-verification." + urlsplit(site.url).hostname,
         "verification_value": "seo-fixer-verification=" + site.verification_token,
         "max_pages": site.max_pages, "max_depth": site.max_depth,
@@ -365,15 +365,26 @@ async def import_audit(org_id: str, request: Request,
     summary = data.summary
     pages = summary.get("pages", [])
     issues = summary.get("issues", [])
-    if (not isinstance(pages, list) or not isinstance(issues, list) or
-        len(pages) > 500 or len(issues) > 4000 or
-        not all(isinstance(p, dict) and isinstance(p.get("url"), str) and
-                same_host(normalize_url(p["url"]), site.url) for p in pages) or
-        not all(isinstance(i, dict) and "code" in i and "url" in i and
-                same_host(normalize_url(str(i["url"])), site.url) for i in issues)):
-        raise HTTPException(422, "External audit URLs must belong to the verified site")
-    if not same_host(normalize_url(str(summary.get("start_url", ""))), site.url):
-        raise HTTPException(422, "Audit start_url does not match site")
+    if not isinstance(pages, list) or not isinstance(issues, list):
+        raise HTTPException(422, "External audit pages and issues must be arrays")
+    if len(pages) > 500 or len(issues) > 4000:
+        raise HTTPException(422, "Imported audit exceeds page or issue limits")
+    try:
+        start = normalize_url(str(summary.get("start_url", "")))
+        if not same_host(start, site.url):
+            raise ValueError("wrong domain")
+        for page in pages:
+            if not isinstance(page, dict) or not isinstance(page.get("url"), str):
+                raise ValueError("invalid page shape")
+            if not same_host(normalize_url(page["url"]), site.url):
+                raise ValueError("page outside verified host")
+        for item in issues:
+            if not isinstance(item, dict) or not isinstance(item.get("code"), str) or not isinstance(item.get("url"), str):
+                raise ValueError("invalid issue shape")
+            if not same_host(normalize_url(item["url"]), site.url):
+                raise ValueError("issue outside verified host")
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Imported audit URLs must belong to the verified site") from None
     safe_summary = {
         "start_url": site.url, "total_pages": len(pages), "total_issues": len(issues),
         "pages": pages, "issues": issues, "source": "external",
