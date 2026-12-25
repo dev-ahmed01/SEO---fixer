@@ -1,7 +1,7 @@
 """FastAPI multi-tenant service. OIDC auth and tenant checks precede every resource access."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 import secrets
@@ -11,7 +11,7 @@ import dns.resolver
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,8 +20,9 @@ from seo_fixer.core import normalize_url, same_host, validate_target
 from .auth import Principal, api_key_digest, get_principal, mint_api_key, require_org, user_only
 from .db import get_db
 from .integrations import read_integration, validate_integration
+from .search_performance import fetch_search_rows, summarize_search_rows
 from .models import (APIKey, CrawlJob, Feedback, Integration, Membership, Organization,
-                     Site, Webhook, now)
+                     Site, Webhook, SearchMetric, now)
 from .schemas import (AuditImport, FeedbackCreate, IntegrationCreate, KeyCreate,
                       MemberPut, OrganizationCreate, SiteCreate, SiteUpdate, WebhookCreate)
 from .secrets import encrypt_dict, decrypt_dict
@@ -570,3 +571,109 @@ def feedback_summary(org_id: str, actor: Principal = Depends(get_principal),
         "total_feedback": len(rows), "detectors": output,
         "caveat": "Reviewer labels are self-selected; they do not measure overall detector precision. No automatic training.",
     }
+
+
+
+@app.post("/v1/organizations/{org_id}/sites/{site_id}/search-performance/sync")
+async def sync_search_performance(
+    org_id: str, site_id: str,
+    days: int = Query(default=14, ge=1, le=31),
+    actor: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    """Manually import up to 1,000 finalized GSC page/query/date rows."""
+    org_access(db, actor, org_id, "admin", "integrations")
+    site = site_or_404(db, org_id, site_id)
+    if not verified(site):
+        raise HTTPException(409, "Site DNS verification has expired")
+    integration = db.scalar(
+        select(Integration).where(
+            Integration.organization_id == org_id,
+            Integration.site_id == site_id,
+            Integration.provider == "gsc",
+        ).order_by(Integration.created_at.desc()).limit(1)
+    )
+    if not integration:
+        raise HTTPException(409, "Connect an authorized GSC property before synchronizing")
+    end = datetime.now(timezone.utc).date() - timedelta(days=3)
+    start = end - timedelta(days=days - 1)
+    try:
+        credentials = decrypt_dict(integration.encrypted_credentials)
+        rows, limit_reached = await fetch_search_rows(
+            site.url, integration.config["property_url"],
+            credentials["access_token"], start, end,
+        )
+    except (ValueError, KeyError):
+        raise HTTPException(502, "GSC sync failed; check authorized OAuth access and API quotas") from None
+    existing = db.scalars(select(SearchMetric).where(
+        SearchMetric.organization_id == org_id,
+        SearchMetric.site_id == site_id,
+        SearchMetric.date >= start,
+        SearchMetric.date <= end,
+        SearchMetric.search_type == "web",
+    )).all()
+    previous = {
+        (row.date, row.url, row.query): row for row in existing
+    }
+    for record in rows:
+        key = (record["date"], record["url"], record["query"])
+        current = previous.get(key)
+        if current is None:
+            current = SearchMetric(
+                organization_id=org_id, site_id=site_id,
+                date=record["date"], url=record["url"],
+                query=record["query"], search_type="web",
+                clicks=record["clicks"], impressions=record["impressions"],
+                position=record["position"], updated_at=now(),
+            )
+            db.add(current)
+            previous[key] = current
+        else:
+            current.clicks = record["clicks"]
+            current.impressions = record["impressions"]
+            current.position = record["position"]
+            current.updated_at = now()
+    # Keep only six months of historical imported query rows in this beta.
+    db.execute(delete(SearchMetric).where(
+        SearchMetric.organization_id == org_id,
+        SearchMetric.site_id == site_id,
+        SearchMetric.date < (end - timedelta(days=180)),
+    ))
+    db.commit()
+    return {
+        "site_id": site_id, "synced_rows": len(rows),
+        "period_start": start, "period_end": end,
+        "hit_row_limit": limit_reached,
+        "coverage": "Partial top GSC Search Analytics rows; not complete site-wide search traffic.",
+        "rank_note": "Average position is not an independently tracked live SERP rank.",
+    }
+
+
+@app.get("/v1/organizations/{org_id}/sites/{site_id}/search-performance")
+def read_search_performance(
+    org_id: str, site_id: str,
+    days: int = Query(default=90, ge=1, le=180),
+    keyword: str = Query(default="", max_length=120),
+    actor: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    org_access(db, actor, org_id, "viewer", "read")
+    site_or_404(db, org_id, site_id)
+    first_date = datetime.now(timezone.utc).date() - timedelta(days=days)
+    items = db.scalars(select(SearchMetric).where(
+        SearchMetric.organization_id == org_id,
+        SearchMetric.site_id == site_id,
+        SearchMetric.date >= first_date,
+        SearchMetric.search_type == "web",
+    ).order_by(SearchMetric.date.desc()).limit(10000)).all()
+    rows = [{
+        "date": metric.date, "url": metric.url, "query": metric.query,
+        "clicks": metric.clicks, "impressions": metric.impressions,
+        "position": metric.position,
+    } for metric in items]
+    response = summarize_search_rows(rows, keyword=keyword)
+    response["site_id"] = site_id
+    response["rows_considered"] = len(items)
+    response["rows_capped"] = len(items) == 10000
+    response["keyword_filter"] = keyword
+    return response
