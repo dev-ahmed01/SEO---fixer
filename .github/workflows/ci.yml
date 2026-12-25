@@ -99,3 +99,27 @@ jobs:
           test -s /tmp/seo-gke.yaml
       - name: Validate compose stack
         run: docker compose --env-file .env.example config --quiet
+
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API and worker runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.api
+          push: false
+      - name: Build static portal container
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          file: ./web/Dockerfile
+          push: false
+          build-args: |
+            VITE_API_BASE_URL=/api
+            VITE_OIDC_AUTHORITY=https://issuer.example/
+            VITE_OIDC_CLIENT_ID=test-spa
+            VITE_OIDC_AUDIENCE=test-api
