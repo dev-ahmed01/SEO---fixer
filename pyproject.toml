@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seo-fixer"
-version = "0.4.0"
+version = "0.5.0"
 description = "Respectful site crawler and actionable technical SEO auditor"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,13 @@ nlp = ["spacy>=3.7,<4"]
 dashboard = ["streamlit>=1.40,<2", "pandas>=2.2,<3"]
 ml = ["lightgbm>=4.3,<5", "scikit-learn>=1.4,<2", "numpy>=1.26,<3", "scipy>=1.12,<2"]
 transformers = ["transformers>=4.46,<5", "torch>=2.2,<3", "scikit-learn>=1.4,<2"]
+service = [
+  "fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1",
+  "sqlalchemy>=2.0,<3", "psycopg[binary]>=3.2,<4",
+  "pydantic>=2.9,<3", "PyJWT[crypto]>=2.9,<3",
+  "cryptography>=43,<47", "dnspython>=2.7,<3",
+  "defusedxml>=0.7,<1", "boto3>=1.35,<2",
+]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2"]
 
 [project.scripts]
