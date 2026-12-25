@@ -82,3 +82,20 @@ jobs:
       - name: Build React portal
         working-directory: web
         run: npm run build
+
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.32.0"
+      - name: Validate EKS and GKE manifests
+        run: |
+          kubectl kustomize k8s/overlays/eks > /tmp/seo-eks.yaml
+          kubectl kustomize k8s/overlays/gke > /tmp/seo-gke.yaml
+          test -s /tmp/seo-eks.yaml
+          test -s /tmp/seo-gke.yaml
+      - name: Validate compose stack
+        run: docker compose --env-file .env.example config --quiet
