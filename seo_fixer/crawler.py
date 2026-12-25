@@ -1,0 +1,232 @@
+"""Bounded async crawler: robots, redirects, crawling, optional rendering, links."""
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from time import monotonic
+from urllib.parse import urlsplit
+from typing import Any
+
+import httpx
+
+from .core import Audit, Page, crawlable_path, extract_html, normalize_url, same_host, validate_target
+from .robots import RobotsPolicy
+
+USER_AGENT = "SEO-Fixer/0.1 (+https://github.com/dev-ahmed01/SEO---fixer)"
+
+
+@dataclass
+class CrawlConfig:
+    start_url: str
+    max_pages: int = 100
+    max_depth: int = 3
+    concurrency: int = 3
+    delay: float = 1.0
+    timeout: float = 15.0
+    user_agent: str = USER_AGENT
+    render_js: bool = False
+    check_external: bool = False
+    external_limit: int = 50
+    allow_private: bool = False
+
+    def __post_init__(self) -> None:
+        self.start_url = normalize_url(self.start_url)
+        if not 1 <= self.max_pages <= 100_000:
+            raise ValueError("max_pages must be between 1 and 100000")
+        if not 0 <= self.max_depth <= 50:
+            raise ValueError("max_depth must be between 0 and 50")
+        if not 1 <= self.concurrency <= 20:
+            raise ValueError("concurrency must be between 1 and 20")
+        if not 0 <= self.delay <= 120 or not 1 <= self.timeout <= 120:
+            raise ValueError("Invalid timeout or delay")
+        if not 0 <= self.external_limit <= 5000:
+            raise ValueError("external_limit must be between 0 and 5000")
+
+
+class Renderer:
+    """Browser rendering is opt-in; routes reject private destinations."""
+    def __init__(self, allow_private: bool, timeout: float):
+        self.allow_private = allow_private
+        self.timeout = timeout
+
+    async def __aenter__(self):
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError as exc:
+            raise RuntimeError("Install browser support: pip install 'seo-fixer[browser]'") from exc
+        self.playwright = await async_playwright().start()
+        try:
+            self.browser = await self.playwright.chromium.launch(headless=True)
+        except Exception:
+            await self.playwright.stop()
+            raise
+        return self
+
+    async def __aexit__(self, *_):
+        await self.browser.close()
+        await self.playwright.stop()
+
+    async def render(self, url: str) -> str:
+        page = await self.browser.new_page()
+        async def guard(route: Any) -> None:
+            try:
+                await asyncio.to_thread(validate_target, route.request.url, self.allow_private)
+                await route.continue_()
+            except (ValueError, OSError):
+                await route.abort()
+        try:
+            await page.route("**/*", guard)
+            await page.goto(url, wait_until="domcontentloaded", timeout=int(self.timeout * 1000))
+            await page.wait_for_timeout(400)
+            return await page.content()
+        finally:
+            await page.close()
+
+
+class Crawler:
+    def __init__(self, config: CrawlConfig, transport: httpx.AsyncBaseTransport | None = None):
+        self.config = config
+        self.transport = transport
+        self._last_request: dict[str, float] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+        self.policy = RobotsPolicy()
+
+    async def _pace(self, url: str, delay: float) -> None:
+        host = urlsplit(url).netloc
+        lock = self._locks.setdefault(host, asyncio.Lock())
+        async with lock:
+            wait = self._last_request.get(host, 0) + delay - monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last_request[host] = monotonic()
+
+    async def _fetch(self, url: str, *, method: str = "GET", in_scope: bool = True,
+                     robots_delay: float = 0) -> tuple[str, int, str, dict[str, str], int, int]:
+        started = monotonic()
+        current = url
+        for redirects in range(6):
+            validate_target(current, self.config.allow_private)
+            if in_scope and not same_host(current, self.config.start_url):
+                raise ValueError("Redirect left the allowed hostname")
+            await self._pace(current, max(self.config.delay, robots_delay))
+            async with self.client.stream(method, current, follow_redirects=False) as response:
+                if response.status_code in {301, 302, 303, 307, 308} and response.headers.get("location"):
+                    current = normalize_url(response.headers["location"], current)
+                    continue
+                content = bytearray()
+                if method != "HEAD":
+                    async for chunk in response.aiter_bytes():
+                        content.extend(chunk)
+                        if len(content) > 2_000_000:
+                            raise ValueError("Response exceeded the 2MB limit")
+                headers = {k.lower(): v for k, v in response.headers.items()}
+                encoding = response.encoding or "utf-8"
+                body = content.decode(encoding, errors="replace")
+                return current, response.status_code, body, headers, redirects, round((monotonic() - started) * 1000)
+        raise ValueError("Too many redirects")
+
+    async def _robots(self) -> RobotsPolicy:
+        parsed = urlsplit(self.config.start_url)
+        url = parsed.scheme + "://" + parsed.netloc + "/robots.txt"
+        try:
+            _, status, body, _, _, _ = await self._fetch(url)
+        except (httpx.HTTPError, ValueError, OSError):
+            return RobotsPolicy(default_allow=False)
+        if status == 200:
+            return RobotsPolicy.parse(body)
+        # Fail closed for non-404 responses, including 403 and transient 5xx.
+        return RobotsPolicy(default_allow=status in {404, 410})
+
+    async def crawl(self) -> Audit:
+        validate_target(self.config.start_url, self.config.allow_private)
+        config = self.config
+        audit = Audit(config.start_url)
+        seen: set[str] = set()
+        queue: asyncio.Queue[tuple[str, int] | None] = asyncio.Queue()
+        self.client = httpx.AsyncClient(
+            timeout=config.timeout, headers={"User-Agent": config.user_agent},
+            transport=self.transport, trust_env=False,
+            limits=httpx.Limits(max_connections=max(4, config.concurrency * 2))
+        )
+        async with self.client:
+            self.policy = await self._robots()
+            async def enqueue(url: str, depth: int) -> None:
+                if depth > config.max_depth or len(seen) >= config.max_pages:
+                    return
+                if url in seen or not same_host(url, config.start_url) or not crawlable_path(url):
+                    return
+                seen.add(url)
+                await queue.put((url, depth))
+
+            await enqueue(config.start_url, 0)
+
+            async def worker(renderer: Renderer | None) -> None:
+                while True:
+                    entry = await queue.get()
+                    try:
+                        if entry is None:
+                            return
+                        url, depth = entry
+                        if not self.policy.allowed(url, config.user_agent):
+                            audit.pages.append(Page(url=url, error="blocked_by_robots"))
+                            continue
+                        try:
+                            final, status, body, headers, redirects, elapsed = await self._fetch(
+                                url, robots_delay=self.policy.delay(config.user_agent)
+                            )
+                            if status >= 400 or "html" not in headers.get("content-type", "text/html").lower():
+                                page = Page(url=url, final_url=final, status=status,
+                                            content_type=headers.get("content-type", ""),
+                                            redirects=redirects, elapsed_ms=elapsed)
+                                audit.pages.append(page)
+                                continue
+                            render_error = ""
+                            if renderer is not None:
+                                try:
+                                    body = await renderer.render(final)
+                                except Exception as exc:
+                                    render_error = type(exc).__name__ + ": " + str(exc)[:160]
+                            page = extract_html(final, body, status, headers, redirects, elapsed)
+                            page.url = url
+                            page.final_url = final
+                            page.render_error = render_error
+                            audit.pages.append(page)
+                            for link in page.links:
+                                await enqueue(link.url, depth + 1)
+                        except (httpx.HTTPError, ValueError, OSError) as exc:
+                            audit.pages.append(Page(url=url, error=type(exc).__name__ + ": " + str(exc)[:160]))
+                    finally:
+                        queue.task_done()
+
+            async def run_workers(renderer: Renderer | None) -> None:
+                workers = [asyncio.create_task(worker(renderer)) for _ in range(config.concurrency)]
+                try:
+                    await queue.join()
+                finally:
+                    for _ in workers:
+                        await queue.put(None)
+                    await asyncio.gather(*workers)
+
+            if config.render_js:
+                async with Renderer(config.allow_private, config.timeout) as renderer:
+                    await run_workers(renderer)
+            else:
+                await run_workers(None)
+            audit.pages.sort(key=lambda p: p.url)
+            if config.check_external:
+                outgoing = sorted({
+                    link.url for page in audit.pages for link in page.links
+                    if not same_host(link.url, config.start_url)
+                })[:config.external_limit]
+                sem = asyncio.Semaphore(4)
+                async def inspect(url: str) -> None:
+                    async with sem:
+                        try:
+                            _, status, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False)
+                            if status in {405, 501}:
+                                _, status, _, _, _, _ = await self._fetch(url, in_scope=False)
+                            audit.external_status[url] = status
+                        except (httpx.HTTPError, ValueError, OSError):
+                            audit.external_status[url] = 0
+                await asyncio.gather(*(inspect(url) for url in outgoing))
+        return audit
