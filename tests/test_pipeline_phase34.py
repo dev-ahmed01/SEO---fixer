@@ -53,7 +53,7 @@ def test_combined_crawl_pipeline_produces_all_reports(monkeypatch, tmp_path):
 def test_historical_http_regression_on_non_html_error_page(tmp_path):
     initial = Audit("https://example.com/", [Page(
         "https://example.com/", status=200, content_type="text/html",
-        content={"quality_score": 85, "word_count": 200}
+        content={"quality_score": 85, "word_count": 200, "suggestions": []}
     )])
     root = tmp_path / "previous"
     summary = export(initial, [], root)
