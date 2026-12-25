@@ -58,7 +58,7 @@ def test_pagespeed_extracts_lighthouse_and_crux_without_guessing_missing_values(
         "loadingExperience": {"metrics": {
             "LARGEST_CONTENTFUL_PAINT_MS": {"percentile": 3100},
             "INTERACTION_TO_NEXT_PAINT": {"percentile": 220},
-            "CUMULATIVE_LAYOUT_SHIFT_SCORE": {"percentile": .14},
+            "CUMULATIVE_LAYOUT_SHIFT_SCORE": {"percentile": 14},
         }},
     }
     result = parse_pagespeed(fixture, "https://example.com", "mobile")
@@ -67,6 +67,7 @@ def test_pagespeed_extracts_lighthouse_and_crux_without_guessing_missing_values(
     assert result["field_lcp_ms"] == 3100
     assert result["field_inp_ms"] == 220
     assert result["lab_tbt_ms"] is None
+    assert result["field_cls"] == .14
     assert result["field_data_source"] == "url"
     assert result["opportunities"][0]["id"] == "render-blocking-resources"
     assert parse_pagespeed({}, "https://example.com", "mobile")["field_inp_ms"] is None
