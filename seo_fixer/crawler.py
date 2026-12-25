@@ -12,7 +12,7 @@ import httpx
 from .core import Audit, Page, crawlable_path, extract_html, normalize_url, same_host, validate_target
 from .robots import RobotsPolicy
 
-USER_AGENT = "SEO-Fixer/0.1 (+https://github.com/dev-ahmed01/SEO---fixer)"
+USER_AGENT = "SEO-Fixer/0.4 (+https://github.com/dev-ahmed01/SEO---fixer)"
 
 
 @dataclass
@@ -28,6 +28,7 @@ class CrawlConfig:
     check_external: bool = False
     external_limit: int = 50
     allow_private: bool = False
+    priority_scores: dict[str, float] | None = None
 
     def __post_init__(self) -> None:
         self.start_url = normalize_url(self.start_url)
@@ -144,7 +145,8 @@ class Crawler:
         config = self.config
         audit = Audit(config.start_url)
         seen: set[str] = set()
-        queue: asyncio.Queue[tuple[str, int] | None] = asyncio.Queue()
+        queue: asyncio.PriorityQueue[tuple[float, int, tuple[str, int] | None]] = asyncio.PriorityQueue()
+        sequence = 0
         self.client = httpx.AsyncClient(
             timeout=config.timeout, headers={"User-Agent": config.user_agent},
             transport=self.transport, trust_env=False,
@@ -153,18 +155,23 @@ class Crawler:
         async with self.client:
             self.policy = await self._robots()
             async def enqueue(url: str, depth: int) -> None:
+                nonlocal sequence
                 if depth > config.max_depth or len(seen) >= config.max_pages:
                     return
                 if url in seen or not same_host(url, config.start_url) or not crawlable_path(url):
                     return
                 seen.add(url)
-                await queue.put((url, depth))
+                sequence += 1
+                # Higher precomputed score wins among already discovered URLs.
+                # A later crawl must still discover a URL before it can be prioritized.
+                priority = -(config.priority_scores or {}).get(url, 0.0)
+                await queue.put((priority, sequence, (url, depth)))
 
             await enqueue(config.start_url, 0)
 
             async def worker(renderer: Renderer | None) -> None:
                 while True:
-                    entry = await queue.get()
+                    _, _, entry = await queue.get()
                     try:
                         if entry is None:
                             return
@@ -206,7 +213,8 @@ class Crawler:
                     await queue.join()
                 finally:
                     for _ in workers:
-                        await queue.put(None)
+                        nonlocal_sequence_marker = len(seen) + len(workers) + queue.qsize()
+                        await queue.put((float("inf"), nonlocal_sequence_marker, None))
                     await asyncio.gather(*workers)
 
             if config.render_js:
