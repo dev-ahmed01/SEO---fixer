@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+import logging
 from time import monotonic
 from urllib.parse import urlsplit
 from typing import Any
@@ -13,6 +14,8 @@ from .core import Audit, Page, crawlable_path, extract_html, normalize_url, same
 from .robots import RobotsPolicy
 
 USER_AGENT = "SEO-Fixer/0.4 (+https://github.com/dev-ahmed01/SEO---fixer)"
+
+logger = logging.getLogger("seo_fixer.crawler")
 
 
 @dataclass
@@ -105,9 +108,11 @@ class Crawler:
             self._last_request[host] = monotonic()
 
     async def _fetch(self, url: str, *, method: str = "GET", in_scope: bool = True,
-                     robots_delay: float = 0, respect_robots: bool = True) -> tuple[str, int, str, dict[str, str], int, int]:
+                     robots_delay: float = 0, respect_robots: bool = True
+                     ) -> tuple[str, int, str, dict[str, str], int, int, list[dict[str, object]]]:
         started = monotonic()
         current = url
+        chain: list[dict[str, object]] = []
         for redirects in range(6):
             validate_target(current, self.config.allow_private)
             if in_scope and not same_host(current, self.config.start_url):
@@ -117,6 +122,10 @@ class Crawler:
             await self._pace(current, max(self.config.delay, robots_delay))
             async with self.client.stream(method, current, follow_redirects=False) as response:
                 if response.status_code in {301, 302, 303, 307, 308} and response.headers.get("location"):
+                    chain.append({
+                        "url": current, "status": response.status_code,
+                        "location": response.headers["location"][:2048],
+                    })
                     current = normalize_url(response.headers["location"], current)
                     continue
                 content = bytearray()
@@ -128,14 +137,16 @@ class Crawler:
                 headers = {k.lower(): v for k, v in response.headers.items()}
                 encoding = response.encoding or "utf-8"
                 body = content.decode(encoding, errors="replace")
-                return current, response.status_code, body, headers, redirects, round((monotonic() - started) * 1000)
+                elapsed_ms = round((monotonic() - started) * 1000)
+                chain.append({"url": current, "status": response.status_code})
+                return current, response.status_code, body, headers, redirects, elapsed_ms, chain
         raise ValueError("Too many redirects")
 
     async def _robots(self) -> RobotsPolicy:
         parsed = urlsplit(self.config.start_url)
         url = parsed.scheme + "://" + parsed.netloc + "/robots.txt"
         try:
-            _, status, body, _, _, _ = await self._fetch(url, respect_robots=False)
+            _, status, body, _, _, _, _ = await self._fetch(url, respect_robots=False)
         except (httpx.HTTPError, ValueError, OSError):
             return RobotsPolicy(default_allow=False)
         if status == 200:
@@ -167,7 +178,7 @@ class Crawler:
             if not self.policy.allowed(url, self.config.user_agent):
                 continue
             try:
-                _, status, body, _, _, _ = await self._fetch(
+                _, status, body, _, _, _, _ = await self._fetch(
                     url, robots_delay=self.policy.delay(self.config.user_agent)
                 )
                 if status != 200 or len(body) > 2_000_000:
@@ -199,6 +210,7 @@ class Crawler:
         validate_target(self.config.start_url, self.config.allow_private)
         config = self.config
         audit = Audit(config.start_url)
+        stats = audit.stats
         seen: set[str] = set()
         queue: asyncio.PriorityQueue[tuple[float, int, tuple[str, int] | None]] = asyncio.PriorityQueue()
         sequence = 0
@@ -207,6 +219,11 @@ class Crawler:
             transport=self.transport, trust_env=False,
             limits=httpx.Limits(max_connections=max(4, config.concurrency * 2))
         )
+        logger.info("crawl_start", extra={"event": "crawl_start",
+                                          "start_url": config.start_url,
+                                          "max_pages": config.max_pages,
+                                          "concurrency": config.concurrency,
+                                          "render_js": config.render_js})
         async with self.client:
             self.policy = await self._robots()
             async def enqueue(url: str, depth: int) -> None:
@@ -217,6 +234,7 @@ class Crawler:
                     return
                 seen.add(url)
                 sequence += 1
+                stats.requested += 1
                 # Higher precomputed score wins among already discovered URLs.
                 # A later crawl must still discover a URL before it can be prioritized.
                 priority = -(config.priority_scores or {}).get(url, 0.0)
@@ -236,15 +254,23 @@ class Crawler:
                         url, depth = entry
                         if not self.policy.allowed(url, config.user_agent):
                             audit.pages.append(Page(url=url, error="blocked_by_robots"))
+                            stats.record_error("blocked_by_robots")
+                            logger.debug("page_blocked", extra={"event": "page_blocked",
+                                                                 "url": url})
                             continue
                         try:
-                            final, status, body, headers, redirects, elapsed = await self._fetch(
+                            final, status, body, headers, redirects, elapsed, chain = await self._fetch(
                                 url, robots_delay=self.policy.delay(config.user_agent)
+                            )
+                            stats.record_response(
+                                status, elapsed, redirects=redirects,
+                                size=len(body.encode("utf-8", "replace")),
                             )
                             if status >= 400 or "html" not in headers.get("content-type", "text/html").lower():
                                 page = Page(url=url, final_url=final, status=status,
                                             content_type=headers.get("content-type", ""),
-                                            redirects=redirects, elapsed_ms=elapsed)
+                                            redirects=redirects, redirect_chain=chain,
+                                            elapsed_ms=elapsed)
                                 audit.pages.append(page)
                                 continue
                             render_error = ""
@@ -253,15 +279,24 @@ class Crawler:
                                     body = await renderer.render(final)
                                 except Exception as exc:
                                     render_error = type(exc).__name__ + ": " + str(exc)[:160]
-                            page = extract_html(final, body, status, headers, redirects, elapsed)
+                            page = extract_html(final, body, status, headers, redirects,
+                                                 elapsed, redirect_chain=chain)
                             page.url = url
                             page.final_url = final
                             page.render_error = render_error
                             audit.pages.append(page)
+                            logger.debug("page_ok", extra={"event": "page_ok",
+                                                            "url": url, "final_url": final,
+                                                            "status": status, "elapsed_ms": elapsed,
+                                                            "redirects": redirects})
                             for link in page.links:
                                 await enqueue(link.url, depth + 1)
                         except (httpx.HTTPError, ValueError, OSError) as exc:
-                            audit.pages.append(Page(url=url, error="blocked_by_robots" if "Disallowed redirect target" in str(exc) else type(exc).__name__ + ": " + str(exc)[:160]))
+                            label = "blocked_by_robots" if "Disallowed redirect target" in str(exc) else type(exc).__name__
+                            audit.pages.append(Page(url=url, error=label if label == "blocked_by_robots" else label + ": " + str(exc)[:160]))
+                            stats.record_error(label)
+                            logger.info("page_error", extra={"event": "page_error",
+                                                              "url": url, "error": label})
                     finally:
                         queue.task_done()
 
@@ -290,11 +325,12 @@ class Crawler:
                 async def inspect(url: str) -> None:
                     async with sem:
                         try:
-                            _, status, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False, respect_robots=False)
+                            _, status, _, _, _, _, _ = await self._fetch(url, method="HEAD", in_scope=False, respect_robots=False)
                             if status in {404, 405, 410, 501}:
-                                _, status, _, _, _, _ = await self._fetch(url, in_scope=False, respect_robots=False)
+                                _, status, _, _, _, _, _ = await self._fetch(url, in_scope=False, respect_robots=False)
                             audit.external_status[url] = status
                         except (httpx.HTTPError, ValueError, OSError):
                             audit.external_status[url] = 0
                 await asyncio.gather(*(inspect(url) for url in outgoing))
+        logger.info("crawl_done", extra={"event": "crawl_done", **audit.stats.summary()})
         return audit
