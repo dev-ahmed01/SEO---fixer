@@ -329,7 +329,9 @@ def evaluate(sites: list[GroundTruthSite]) -> EvaluationResult:
                     per_code[code].fp += 1
                     site_metrics.fp += 1
                     false_positives.append((code, url))
-        per_site[site.name] = {
+        # Key by start_url, which is unique per site; site.name repeats across clones.
+        per_site[site.start_url] = {
+            "name": site.name,
             "pages": len(site.pages),
             "precision": round(site_metrics.precision, 4),
             "recall": round(site_metrics.recall, 4),

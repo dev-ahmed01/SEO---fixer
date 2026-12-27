@@ -306,6 +306,19 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--sites must be positive")
         result = evaluate(build_corpus(args.sites, args.seed))
         current = result.to_dict()
+        # Read any baseline BEFORE writing reports: the report path and the baseline
+        # path may overlap (e.g. --baseline pointing at the output dir), and writing
+        # first would clobber the baseline and make the comparison a no-op self-check.
+        baseline = None
+        report_json = (args.output / "evaluation.json").resolve()
+        if args.baseline and not args.update_baseline:
+            if args.baseline.resolve() == report_json:
+                parser.exit(2, "SEO Fixer error: --baseline must not be the report output "
+                               "evaluation.json; writing the report would overwrite it. "
+                               "Use a separate --baseline path.\n")
+            if not args.baseline.is_file():
+                parser.exit(2, f"SEO Fixer error: baseline not found: {args.baseline}\n")
+            baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
         paths = write_reports(result, args.output)
         micro, macro = current["micro"], current["macro"]
         print(f"Evaluated {current['sites']} sites / {current['pages']} pages "
@@ -322,10 +335,7 @@ def main(argv: list[str] | None = None) -> int:
             args.baseline.write_text(json.dumps(current, indent=2), encoding="utf-8")
             print(f"Baseline written to {args.baseline.resolve()}")
             return 0
-        if args.baseline:
-            if not args.baseline.is_file():
-                parser.exit(2, f"SEO Fixer error: baseline not found: {args.baseline}\n")
-            baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+        if baseline is not None:
             found = regressions(current, baseline, args.tolerance)
             if found:
                 print("Regressions vs baseline:")

@@ -145,6 +145,32 @@ def test_write_reports_emits_json_and_markdown(tmp_path):
     assert loaded["sites"] == 10
 
 
+def test_cli_evaluate_writes_reports_and_checks_baseline(tmp_path):
+    from seo_fixer.cli import main
+    out = tmp_path / "out"
+    base = tmp_path / "base.json"
+    assert main(["evaluate", "--sites", "6", "--output", str(out),
+                 "--baseline", str(base), "--update-baseline"]) == 0
+    assert base.is_file() and (out / "evaluation.json").is_file()
+    # A second run against that baseline, writing reports elsewhere, passes --check.
+    assert main(["evaluate", "--sites", "6", "--output", str(tmp_path / "out2"),
+                 "--baseline", str(base), "--check"]) == 0
+
+
+def test_cli_evaluate_rejects_baseline_overlapping_report(tmp_path):
+    from seo_fixer.cli import main
+    out = tmp_path / "out"
+    out.mkdir()
+    overlapping = out / "evaluation.json"
+    overlapping.write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["evaluate", "--sites", "5", "--output", str(out),
+              "--baseline", str(overlapping), "--check"])
+    assert exc.value.code == 2
+    # The report writer must not have clobbered the baseline during the rejected run.
+    assert overlapping.read_text(encoding="utf-8") == "{}"
+
+
 def test_pagination_site_labels_excessive_pagination():
     site = pagination_site(0, "bookstore")
     result = evaluate([site])
