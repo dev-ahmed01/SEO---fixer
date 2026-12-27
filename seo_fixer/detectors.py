@@ -4,6 +4,13 @@ from __future__ import annotations
 from collections import defaultdict
 
 from .core import Audit, Issue, Page, same_host
+from .detector_registry import (
+    DetectorConfig,
+    DetectorSpec,
+    build_catalog,
+    custom_detectors,
+    known_codes,
+)
 
 # Advisory thresholds are heuristics, not search-engine ranking requirements.
 RULES: dict[str, tuple[str, str]] = {
@@ -35,6 +42,8 @@ RULES: dict[str, tuple[str, str]] = {
     "nofollow": ("info", "Confirm the page-wide nofollow directive is intentional."),
     "missing_html_lang": ("low", "Set an appropriate language code on the html element."),
     "missing_viewport": ("medium", "Add a responsive viewport meta tag for mobile browsers."),
+    "slow_response": ("medium", "Investigate server/CDN latency and caching for this URL; compare against representative samples."),
+    "noindex_inlinked": ("medium", "Remove internal links to this noindex URL (or make it indexable) so link flow is not wasted."),
     "thin_content": ("low", "Ensure the page has enough unique, helpful content for its purpose."),
     "images_missing_alt": ("medium", "Provide appropriate alt text for informative images; use empty alt for decorative ones."),
     "empty_anchor": ("low", "Give links discernible text or an accessible label."),
@@ -79,9 +88,17 @@ RULES: dict[str, tuple[str, str]] = {
 }
 
 
-def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
+def catalog() -> list[DetectorSpec]:
+    """Every known detector, enriched with description, impact, effort and page
+    types, including any registered custom detectors. See detector_registry."""
+    return build_catalog(RULES)
+
+
+def detect(audit: Audit, enabled: set[str] | None = None,
+           config: DetectorConfig | None = None) -> list[Issue]:
+    config = config or DetectorConfig()
     if enabled is not None:
-        unknown = enabled - RULES.keys()
+        unknown = enabled - known_codes(RULES)
         if unknown:
             raise ValueError("Unknown detectors: " + ", ".join(sorted(unknown)))
     issues: list[Issue] = []
@@ -121,17 +138,17 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
         if not p.title:
             add("missing_title", p, "HTML title is missing.")
         else:
-            if len(p.title) < 30:
+            if len(p.title) < config.title_min_length:
                 add("short_title", p, f"Title has {len(p.title)} characters.", p.title)
-            if len(p.title) > 60:
+            if len(p.title) > config.title_max_length:
                 add("long_title", p, f"Title has {len(p.title)} characters.", p.title)
             titles[p.title.casefold().strip()].append(p)
         if not p.description:
             add("missing_description", p, "Meta description is missing.")
         else:
-            if len(p.description) < 70:
+            if len(p.description) < config.description_min_length:
                 add("short_description", p, f"Description has {len(p.description)} characters.")
-            if len(p.description) > 160:
+            if len(p.description) > config.description_max_length:
                 add("long_description", p, f"Description has {len(p.description)} characters.")
             descriptions[p.description.casefold().strip()].append(p)
         if not p.h1:
@@ -156,8 +173,11 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
             add("missing_html_lang", p, "HTML lang attribute is missing.")
         if not p.viewport:
             add("missing_viewport", p, "Mobile viewport meta tag is missing.")
-        if p.word_count < 150:
+        if p.word_count < config.thin_content_min_words:
             add("thin_content", p, f"Page contains approximately {p.word_count} words.")
+        if config.slow_response_ms and p.elapsed_ms and p.elapsed_ms > config.slow_response_ms:
+            add("slow_response", p, f"Server responded in {p.elapsed_ms} ms.",
+                f"threshold {config.slow_response_ms} ms")
         if p.images_without_alt:
             add("images_missing_alt", p, f"{len(p.images_without_alt)} images have no alt attribute.",
                 ", ".join(p.images_without_alt[:5]))
@@ -222,6 +242,16 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
         if len(pages) > 1:
             for p in pages:
                 add("target_keyword_overlap", p, f"{len(pages)} pages share assigned target keyword '{keyword}'.")
+    for spec, detector in custom_detectors():
+        if enabled is not None and spec.code not in enabled:
+            continue
+        for produced in detector(audit, config):
+            if not isinstance(produced, Issue):
+                raise TypeError(f"Custom detector '{spec.code}' must yield Issue objects")
+            if produced.code != spec.code:
+                raise ValueError(
+                    f"Custom detector '{spec.code}' emitted mismatched code '{produced.code}'")
+            issues.append(produced)
     return sorted(issues, key=lambda issue: (
         {"high": 0, "medium": 1, "low": 2, "info": 3}[issue.severity],
         issue.code, issue.url, issue.evidence

@@ -17,7 +17,8 @@ from .competitors import compare_competitors, legacy_google_results, read_serp_c
 from .content import analyze_audit
 from .core import Issue, normalize_url
 from .crawler import CrawlConfig, Crawler, USER_AGENT
-from .detectors import RULES, detect
+from .detectors import RULES, catalog, detect
+from .detector_registry import DetectorConfig, known_codes
 from .history import store_run
 from .intent import annotate_intent, train_intent
 from .learning import priority_from_report, read_priority_csv, train_importance
@@ -89,6 +90,15 @@ def build_parser() -> argparse.ArgumentParser:
     crawl.add_argument("--external-limit", type=int, default=50)
     crawl.add_argument("--allow-private", action="store_true")
     crawl.add_argument("--detectors", help="Comma-separated rule IDs (default all)")
+    thresholds = crawl.add_argument_group("detector thresholds")
+    thresholds.add_argument("--title-min", type=int, default=30, help="Minimum title length before short_title")
+    thresholds.add_argument("--title-max", type=int, default=60, help="Maximum title length before long_title")
+    thresholds.add_argument("--desc-min", type=int, default=70, help="Minimum meta description length")
+    thresholds.add_argument("--desc-max", type=int, default=160, help="Maximum meta description length")
+    thresholds.add_argument("--thin-content-words", type=int, default=150,
+                            help="Word count below which thin_content fires")
+    thresholds.add_argument("--slow-response-ms", type=int, default=0,
+                            help="Flag slow_response above this server response time in ms (0 disables)")
     crawl.add_argument("--output", type=Path, default=Path("reports/audit"))
     crawl.add_argument("--keyword", action="append", default=[])
     crawl.add_argument("--keyword-map", type=Path)
@@ -225,8 +235,14 @@ async def _execute(args, enabled: set[str] | None) -> tuple[dict, int]:
         if args.ml_anomalies and args.history_db and args.history_db.is_file() else []
     )
 
+    detector_config = DetectorConfig(
+        title_min_length=args.title_min, title_max_length=args.title_max,
+        description_min_length=args.desc_min, description_max_length=args.desc_max,
+        thin_content_min_words=args.thin_content_words,
+        slow_response_ms=args.slow_response_ms,
+    )
     issues = (
-        detect(audit, enabled)
+        detect(audit, enabled, config=detector_config)
         + structured_data_issues(audit, enabled)
         + graph_issues(audit, graph, enabled)
         + technical_issues(performance, mobile, enabled)
@@ -248,6 +264,7 @@ async def _execute(args, enabled: set[str] | None) -> tuple[dict, int]:
         "serp_source": "csv" if args.serp_file else "legacy_google" if args.legacy_google_serp else "none",
         "pagespeed_enabled": args.pagespeed, "mobile_check_enabled": args.mobile_check,
         "ml_anomalies_enabled": args.ml_anomalies,
+        "detector_thresholds": detector_config.as_dict(),
     }
     summary = export(audit, issues, args.output, settings=settings, comparisons=comparisons)
     save_technical(args.output, graph, performance, mobile, graph_limit=args.graph_limit)
@@ -266,8 +283,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "list-detectors":
-        for code, (severity, _) in sorted(RULES.items()):
-            print(f"{code:30} {severity}")
+        print(f"{'code':32} {'severity':8} {'impact':7} {'effort':11} page types")
+        for spec in catalog():
+            print(f"{spec.code:32} {spec.severity:8} {spec.impact:7} "
+                  f"{spec.effort:11} {','.join(spec.page_types)}")
         return 0
     if args.command == "dashboard":
         try:
@@ -308,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
             enabled = None
             if args.detectors:
                 enabled = {part.strip() for part in args.detectors.split(",") if part.strip()}
-                unknown = enabled - RULES.keys()
+                unknown = enabled - known_codes(RULES)
                 if unknown:
                     parser.error("Unknown detectors: " + ", ".join(sorted(unknown)))
             result, compared = asyncio.run(_execute(args, enabled))

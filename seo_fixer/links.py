@@ -79,14 +79,25 @@ def graph_issues(audit: Audit, graph: dict, enabled: set[str] | None = None) -> 
         "deep_redirect_chain": ("medium", "Replace links with final destinations and reduce redirect hops."),
         "pagination_depth": ("low", "Review pagination navigation and indexable archives manually."),
         "excessive_pagination": ("low", "Review pagination depth, canonical tags and crawl budget after validating the full site."),
+        "noindex_inlinked": ("medium", "Remove internal links to this noindex URL (or make it indexable) so link flow is not wasted."),
     }
     result = []
     paginated = [n for n in graph["nodes"] if n["pagination_pattern"]]
     excessive_sample = len(paginated) >= 20
+    # A URL is treated as noindex if any crawled observation of it carries the
+    # directive; the robots string is already lower-cased in core.extract_html.
+    noindex_urls = {
+        p.url for p in audit.pages if "noindex" in p.robots
+    } | {
+        p.final_url for p in audit.pages if p.final_url and "noindex" in p.robots
+    }
     for node in graph["nodes"]:
         signals = []
         if node["unlinked_in_sample"] and node["status"] == 200:
             signals.append(("unlinked_in_sample", "No inbound links within sampled crawled pages."))
+        if node["id"] in noindex_urls and node["incoming"] > 0 and node["status"] == 200:
+            signals.append(("noindex_inlinked",
+                            f"Noindex page receives {node['incoming']} internal link(s) in the crawl sample."))
         if node["redirect_hops"] >= 3:
             signals.append(("deep_redirect_chain", f"{node['redirect_hops']} redirect hops observed."))
         if node["pagination_pattern"] and node["outgoing"] == 0:

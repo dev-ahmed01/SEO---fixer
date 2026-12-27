@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from .core import Audit, Issue
+from .detector_registry import effort_for, impact_for
 
 
 def export(audit: Audit, issues: list[Issue], output: str | Path,
@@ -22,6 +23,18 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
 
     counts = Counter(i.code for i in issues)
     severities = Counter(i.severity for i in issues)
+    impacts = Counter(impact_for(i.code, i.severity) for i in issues)
+    # Executive-summary ranking: categories by prevalence, with search impact.
+    top_categories = [
+        {
+            "code": code,
+            "count": count,
+            "severity": next(i.severity for i in issues if i.code == code),
+            "impact": impact_for(code, next(i.severity for i in issues if i.code == code)),
+            "effort": effort_for(code, next(i.severity for i in issues if i.code == code)),
+        }
+        for code, count in counts.most_common(10)
+    ]
     summary = {
         "start_url": audit.start_url,
         "total_pages": len(audit.pages),
@@ -32,6 +45,8 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
         "competitor_comparisons": comparisons or [],
         "issues_by_type": dict(sorted(counts.items())),
         "issues_by_severity": dict(sorted(severities.items())),
+        "issues_by_impact": dict(sorted(impacts.items())),
+        "top_issue_categories": top_categories,
         "settings": settings or {},
         "pages": [asdict(p) for p in audit.pages],
         "issues": [asdict(i) for i in issues],
@@ -56,11 +71,15 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
             })
     with (directory / "issues.csv").open("w", newline="", encoding="utf-8-sig") as fp:
         writer = csv.DictWriter(
-            fp, fieldnames=["code", "severity", "url", "message", "recommendation", "evidence"]
+            fp, fieldnames=["code", "severity", "impact", "effort", "url",
+                            "message", "recommendation", "evidence"]
         )
         writer.writeheader()
         for issue in issues:
-            writer.writerow({key: csv_safe(value) for key, value in asdict(issue).items()})
+            row = asdict(issue)
+            row["impact"] = impact_for(issue.code, issue.severity)
+            row["effort"] = effort_for(issue.code, issue.severity)
+            writer.writerow({key: csv_safe(row[key]) for key in writer.fieldnames})
 
 
     with (directory / "content.csv").open("w", newline="", encoding="utf-8-sig") as fp:
@@ -114,12 +133,23 @@ def export(audit: Audit, issues: list[Issue], output: str | Path,
     ]
     for severity in ("high", "medium", "low", "info"):
         lines.append(f"- {severity.title()}: {severities[severity]}")
+    if top_categories:
+        lines += ["", "## Top issue categories", "",
+                  "| Category | Count | Severity | Search impact | Effort |",
+                  "| --- | ---: | --- | --- | --- |"]
+        for cat in top_categories:
+            lines.append(
+                f"| {cat['code']} | {cat['count']} | {cat['severity']} "
+                f"| {cat['impact']} | {cat['effort']} |")
     lines += ["", "## Findings by type", ""]
     for code, count in counts.most_common():
         lines += [f"### {code} ({count})", ""]
         examples = [i for i in issues if i.code == code]
-        lines += [f"Severity: {examples[0].severity}.", "",
-                  f"Recommended action: {examples[0].recommendation}", ""]
+        sev = examples[0].severity
+        lines += [
+            f"Severity: {sev}. Search impact: {impact_for(code, sev)}. "
+            f"Effort to resolve: {effort_for(code, sev)}.", "",
+            f"Recommended action: {examples[0].recommendation}", ""]
         for i in examples[:20]:
             lines.append(f"- {i.url} — {i.message}" + (f" ({i.evidence})" if i.evidence else ""))
         if len(examples) > 20:

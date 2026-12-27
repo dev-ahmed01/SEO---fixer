@@ -94,7 +94,7 @@ seo-fixer crawl https://example.com/ --keyword "coworking space" --legacy-google
 
 Do not commit API keys. For new projects, use the CSV import with results from an appropriately licensed SERP provider. Google Search Console queries are first-party site performance data, **not** competitor SERP rankings.
 
-Browse detectors: `seo-fixer list-detectors`. Run tests: `pytest -q`.
+Browse detectors: `seo-fixer list-detectors` (shows severity, search impact, effort and applicable page types). Configure thresholds with `--title-min/--title-max/--desc-min/--desc-max/--thin-content-words`, and opt into slow-page flagging with `--slow-response-ms`. The modular detector interface, configurable thresholds, custom detectors and report structure are documented in [docs/DETECTORS.md](docs/DETECTORS.md). Run tests: `pytest -q`.
 
 ## Phase 3: links, Lighthouse, mobile and trends
 

@@ -6,15 +6,11 @@ import json
 from pathlib import Path
 
 from .core import Issue
+from .detector_registry import effort_for, impact_for
 
 SEVERITY = {"high": 4, "medium": 3, "low": 2, "info": 1}
-EFFORT = {
-    "missing_title": "small", "missing_description": "small",
-    "missing_h1": "small", "broken_internal_link": "small",
-    "http_error": "investigate", "noindex": "investigate",
-    "low_lab_performance": "investigate", "mobile_http_error": "investigate",
-    "field_vital_needs_review": "investigate",
-}
+# Effort/impact estimates are centralized in detector_registry so the report,
+# the fix proposals and the detector catalog all agree.
 
 
 def prioritize_fixes(issues: list[Issue], graph: dict,
@@ -34,7 +30,9 @@ def prioritize_fixes(issues: list[Issue], graph: dict,
         priority = round(20 * SEVERITY.get(issue.severity, 1) + 15 * flow + 5 * visits, 1)
         result.append({
             "code": issue.code, "url": issue.url, "severity": issue.severity,
-            "priority": priority, "effort": EFFORT.get(issue.code, "review"),
+            "priority": priority,
+            "effort": effort_for(issue.code, issue.severity),
+            "impact": impact_for(issue.code, issue.severity),
             "evidence": issue.evidence, "why": issue.message,
             "suggested_action": issue.recommendation,
             "approval_required": True, "state": "proposal_only",
