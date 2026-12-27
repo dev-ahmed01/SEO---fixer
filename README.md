@@ -255,6 +255,8 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 - `seo_fixer/intent.py`: optional local Transformer keyword-intent fine-tuning.
 - `seo_fixer/rank_study.py`: offline noncausal ranking associations.
 - `seo_fixer/recommendations.py`: review-only issue prioritization.
+- `seo_fixer/evaluation.py`: offline detector precision/recall/F1 scoring and regression guard.
+- `seo_fixer/corpus.py`: deterministic synthetic ground-truth corpus for evaluation.
 
 ## Research-led v0.6 increment
 
@@ -286,6 +288,27 @@ This repository now has a **multi-tenant FastAPI service**, React/OIDC portal, P
 - XML sitemaps: --sitemap-mode generic or --sitemap-mode wordpress (disabled by default)
 
 The **proposed** one-click CMS content updates are **not automatically applied**. Any production CMS write path needs explicit approval, revision checks and rollback. OAuth installation/token refresh and stronger egress controls remain work for general availability.
+
+## Detector accuracy evaluation
+
+A deterministic, offline harness scores the technical-SEO detectors against a
+hand-labeled synthetic corpus of ~100 "sites" and guards accuracy against regressions
+in CI. It reports precision, recall and F1 per detector, with explicit false-positive
+and false-negative breakdowns, and clearly separates detectors it can score offline
+from live-only ones (PageSpeed, Playwright mobile, anomalies, external/competitor
+checks) that it reports as **not evaluated** rather than assuming correct.
+
+~~~bash
+seo-fixer evaluate --sites 100                                  # write reports/evaluation/*
+seo-fixer evaluate --sites 100 --baseline eval/baseline.json --check   # CI regression guard
+seo-fixer evaluate --sites 100 --baseline eval/baseline.json --update-baseline
+~~~
+
+Ground truth encodes detector **intent** (documented thresholds and remediation), not
+current output, so agreement is a real signal and drift shows up as a measured drop.
+The corpus is a reproducible substitute for a manually labeled crawl of real sites,
+**not** a live-web accuracy result. Committed baseline: `eval/baseline.json`; readable
+snapshot: `eval/evaluation.md`. See [evaluation harness](docs/EVALUATION.md).
 
 ## Roadmap and verification
 

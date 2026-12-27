@@ -151,6 +151,22 @@ def build_parser() -> argparse.ArgumentParser:
     dash = sub.add_parser("dashboard", help="Launch local read-only Streamlit UI")
     dash.add_argument("--reports-dir", default="reports", type=Path)
     dash.add_argument("--history-db", type=Path)
+
+    ev = sub.add_parser(
+        "evaluate",
+        help="Score offline detectors against the synthetic ground-truth corpus")
+    ev.add_argument("--sites", type=int, default=100,
+                    help="Number of synthetic corpus sites to generate")
+    ev.add_argument("--seed", type=int, default=20251227)
+    ev.add_argument("--output", type=Path, default=Path("reports/evaluation"))
+    ev.add_argument("--baseline", type=Path,
+                    help="Baseline evaluation.json to compare against")
+    ev.add_argument("--tolerance", type=float, default=0.0,
+                    help="Allowed metric drop before a baseline comparison fails")
+    ev.add_argument("--check", action="store_true",
+                    help="Exit non-zero if the run regresses against --baseline")
+    ev.add_argument("--update-baseline", action="store_true",
+                    help="Write this run's evaluation.json to --baseline")
     return parser
 
 
@@ -283,6 +299,44 @@ def main(argv: list[str] | None = None) -> int:
             str(Path(__file__).with_name("dashboard.py")),
             "--server.headless", "true",
         ], env=env)
+    if args.command == "evaluate":
+        from .corpus import build_corpus
+        from .evaluation import evaluate, regressions, write_reports
+        if args.sites < 1:
+            parser.error("--sites must be positive")
+        result = evaluate(build_corpus(args.sites, args.seed))
+        current = result.to_dict()
+        paths = write_reports(result, args.output)
+        micro, macro = current["micro"], current["macro"]
+        print(f"Evaluated {current['sites']} sites / {current['pages']} pages "
+              f"over {current['evaluable_codes']} offline detectors.")
+        print(f"Micro P/R/F1: {micro['precision']:.4f} / {micro['recall']:.4f} "
+              f"/ {micro['f1']:.4f}  (TP {micro['tp']}, FP {micro['fp']}, FN {micro['fn']})")
+        print(f"Macro P/R/F1: {macro['precision']:.4f} / {macro['recall']:.4f} "
+              f"/ {macro['f1']:.4f}  over {macro['codes']} active codes")
+        print(f"Report: {paths['markdown'].resolve()}")
+        if args.update_baseline:
+            if not args.baseline:
+                parser.error("--update-baseline requires --baseline")
+            args.baseline.parent.mkdir(parents=True, exist_ok=True)
+            args.baseline.write_text(json.dumps(current, indent=2), encoding="utf-8")
+            print(f"Baseline written to {args.baseline.resolve()}")
+            return 0
+        if args.baseline:
+            if not args.baseline.is_file():
+                parser.exit(2, f"SEO Fixer error: baseline not found: {args.baseline}\n")
+            baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+            found = regressions(current, baseline, args.tolerance)
+            if found:
+                print("Regressions vs baseline:")
+                for line in found:
+                    print(f"  - {line}")
+                if args.check:
+                    return 1
+            else:
+                print("No regressions vs baseline.")
+        return 0
+
     try:
         if args.command == "analyze-logs":
             result = analyze_log_file(

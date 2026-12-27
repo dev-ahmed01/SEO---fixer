@@ -24,6 +24,11 @@ jobs:
         run: python -m pytest -q
       - name: Verify CLI
         run: seo-fixer list-detectors
+      - name: Detector accuracy regression guard
+        run: >
+          seo-fixer evaluate --sites 100
+          --baseline eval/baseline.json --check
+          --output reports/evaluation
 
 
   nlp:
