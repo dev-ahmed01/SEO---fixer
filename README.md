@@ -237,26 +237,37 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 
 ## Architecture
 
-- `seo_fixer/core.py`: canonical URL handling, scope safety, HTML extraction, typed results.
-- `seo_fixer/robots.py`: robots matching and crawl-delay parsing.
-- `seo_fixer/crawler.py`: asynchronous fetching, scheduling, optional rendering and link checks.
-- `seo_fixer/detectors.py`: independently selectable detectors.
-- `seo_fixer/report.py`: export formats.
-- `seo_fixer/cli.py`: configuration and CLI.
-- `seo_fixer/content.py`: NLP and transparent quality heuristics.
-- `seo_fixer/competitors.py`: optional SERP imports, legacy Google adapter and robots-aware comparative crawling.
-- `seo_fixer/links.py`: graph centrality, link issues, offline-optional D3 interactive site map.
-- `seo_fixer/performance.py`: bounded PSI v5/Lighthouse lab and CrUX field extraction.
-- `seo_fixer/mobile.py`: Playwright two-viewport parity and mobile heuristics.
-- `seo_fixer/history.py`: per-site metrics history in SQLite.
-- `seo_fixer/dashboard.py`: local Streamlit audit browser.
-- `seo_fixer/learning.py`: opt-in LightGBM future-traffic model and prior-crawl URL priority.
-- `seo_fixer/anomalies.py`: optional Isolation Forest and historical regression flags.
-- `seo_fixer/intent.py`: optional local Transformer keyword-intent fine-tuning.
-- `seo_fixer/rank_study.py`: offline noncausal ranking associations.
-- `seo_fixer/recommendations.py`: review-only issue prioritization.
-- `seo_fixer/evaluation.py`: offline detector precision/recall/F1 scoring and regression guard.
-- `seo_fixer/corpus.py`: deterministic synthetic ground-truth corpus for evaluation.
+The package is organised into layered subpackages with a one-way dependency
+direction (lower layers never import higher ones). See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full diagram and the rules;
+`tests/test_architecture.py` enforces them.
+
+- `seo_fixer/foundation/` — `core` (canonical URL handling, scope safety, HTML
+  extraction, typed results), `structured_data` (JSON-LD), `robots` (matching and
+  crawl-delay parsing). Depends on nothing else.
+- `seo_fixer/crawl/` — `crawler` (asynchronous fetching, scheduling, optional
+  rendering and link checks), `log_analysis`.
+- `seo_fixer/analyze/` — `content` (NLP and transparent quality heuristics), `links`
+  (graph centrality, link issues, offline-optional D3 site map), `performance`
+  (bounded PSI v5/Lighthouse lab and CrUX field extraction), `mobile` (Playwright
+  two-viewport parity and heuristics).
+- `seo_fixer/detect/` — `detectors` (independently selectable detectors), `advanced`.
+- `seo_fixer/reporting/` — `report` (export formats), `recommendations` (review-only
+  issue prioritization), `history` (per-site metrics history in SQLite), `dashboard`
+  (local Streamlit audit browser).
+- `seo_fixer/research/` — `learning` (opt-in LightGBM model and prior-crawl URL
+  priority), `anomalies` (optional Isolation Forest and regression flags), `intent`
+  (optional local Transformer keyword-intent fine-tuning), `rank_study` (offline
+  noncausal ranking associations), `training`, `competitors` (optional SERP imports
+  and robots-aware comparative crawling).
+- `seo_fixer/quality/` — `catalog` (canonical issue catalog), `evaluation` (offline
+  detector precision/recall/F1 scoring and regression guard), `corpus` (deterministic
+  synthetic ground-truth corpus).
+- `seo_fixer/cli.py`: configuration and CLI (wires all layers together).
+
+Every module keeps its original flat import path (`seo_fixer.core`,
+`seo_fixer.detectors`, …) via thin back-compat shims, so existing imports continue to
+work; new code should import from the layer path.
 
 ## Research-led v0.6 increment
 

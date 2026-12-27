@@ -11,25 +11,25 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .advanced import append_technical_summary, save_technical, technical_issues
-from .anomalies import isolate_page_outliers, history_regressions, anomaly_issues
-from .competitors import compare_competitors, legacy_google_results, read_serp_csv
-from .content import analyze_audit
-from .core import Issue, normalize_url
-from .crawler import CrawlConfig, Crawler, USER_AGENT
-from .detectors import RULES, detect
-from .history import store_run
-from .intent import annotate_intent, train_intent
-from .learning import priority_from_report, read_priority_csv, train_importance
-from .links import graph_issues, link_graph
-from .log_analysis import analyze_log_file
-from .mobile import check_mobile
-from .performance import pagespeed_for_pages
-from .rank_study import ranking_research
-from .recommendations import export_proposals, prioritize_fixes
-from .report import export
-from .structured_data import structured_data_issues
-from .training import apply_trained_model, train_quality
+from seo_fixer.detect.advanced import append_technical_summary, save_technical, technical_issues
+from seo_fixer.research.anomalies import isolate_page_outliers, history_regressions, anomaly_issues
+from seo_fixer.research.competitors import compare_competitors, legacy_google_results, read_serp_csv
+from seo_fixer.analyze.content import analyze_audit
+from seo_fixer.foundation.core import Issue, normalize_url
+from seo_fixer.crawl.crawler import CrawlConfig, Crawler, USER_AGENT
+from seo_fixer.detect.detectors import RULES, detect
+from seo_fixer.reporting.history import store_run
+from seo_fixer.research.intent import annotate_intent, train_intent
+from seo_fixer.research.learning import priority_from_report, read_priority_csv, train_importance
+from seo_fixer.analyze.links import graph_issues, link_graph
+from seo_fixer.crawl.log_analysis import analyze_log_file
+from seo_fixer.analyze.mobile import check_mobile
+from seo_fixer.analyze.performance import pagespeed_for_pages
+from seo_fixer.research.rank_study import ranking_research
+from seo_fixer.reporting.recommendations import export_proposals, prioritize_fixes
+from seo_fixer.reporting.report import export
+from seo_fixer.foundation.structured_data import structured_data_issues
+from seo_fixer.research.training import apply_trained_model, train_quality
 
 
 def read_keyword_map(path: Path) -> dict[str, list[str]]:
@@ -306,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             env["SEO_FIXER_HISTORY_DB"] = str(args.history_db.resolve())
         return subprocess.call([
             sys.executable, "-m", "streamlit", "run",
-            str(Path(__file__).with_name("dashboard.py")),
+            str(Path(__file__).parent / "reporting" / "dashboard.py"),
             "--server.headless", "true",
         ], env=env)
     if args.command == "catalog":
@@ -345,8 +345,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "evaluate":
-        from .corpus import build_corpus
-        from .evaluation import evaluate, regressions, write_reports
+        from seo_fixer.quality.corpus import build_corpus
+        from seo_fixer.quality.evaluation import evaluate, regressions, write_reports
         if args.sites < 1:
             parser.error("--sites must be positive")
         result = evaluate(build_corpus(args.sites, args.seed))
