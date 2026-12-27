@@ -289,6 +289,31 @@ This repository now has a **multi-tenant FastAPI service**, React/OIDC portal, P
 
 The **proposed** one-click CMS content updates are **not automatically applied**. Any production CMS write path needs explicit approval, revision checks and rollback. OAuth installation/token refresh and stronger egress controls remain work for general availability.
 
+## Technical SEO issue catalog
+
+A single, machine-readable registry of every technical-SEO issue the tool knows about,
+organized into categories, classified **major** or **minor**, and indexed for fast
+parser lookup (`seo_fixer/catalog.py`). It is the source of truth the detectors
+implement against, and it records coverage honestly: each issue is either
+**implemented** (a live detector emits it) or **planned** (a recognized problem not yet
+detected). The major/minor class is derived from severity (`high`/`medium` → major,
+`low`/`info` → minor) and stored on every entry.
+
+~~~bash
+seo-fixer catalog                                   # table of all issues
+seo-fixer catalog --impact major --status planned   # filter by facet
+seo-fixer catalog --category security --format json # parser-friendly JSON
+seo-fixer catalog --format json --output docs/issue-catalog.json
+~~~
+
+Programmatic lookup uses the prebuilt indexes `BY_ID`, `BY_CATEGORY`, `BY_IMPACT`,
+`BY_STATUS`, `BY_SEVERITY`, `catalog.get(id)` and `catalog.filter_entries(...)`;
+`catalog.to_dict()` emits the whole catalog plus indexes. Committed artifacts:
+[docs/issue-catalog.json](docs/issue-catalog.json) (machine-readable) and
+[docs/ISSUE_CATALOG.md](docs/ISSUE_CATALOG.md) (readable). A test keeps the catalog in
+lockstep with the live detectors and fails if the committed JSON goes stale. Severity
+and impact are advisory heuristics, not ranking requirements.
+
 ## Detector accuracy evaluation
 
 A deterministic, offline harness scores the technical-SEO detectors against a

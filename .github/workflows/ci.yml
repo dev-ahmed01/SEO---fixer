@@ -23,7 +23,9 @@ jobs:
       - name: Unit tests
         run: python -m pytest -q
       - name: Verify CLI
-        run: seo-fixer list-detectors
+        run: |
+          seo-fixer list-detectors
+          seo-fixer catalog --format json > /dev/null
       - name: Detector accuracy regression guard
         run: >
           seo-fixer evaluate --sites 100

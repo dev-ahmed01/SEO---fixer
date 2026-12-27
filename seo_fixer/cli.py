@@ -167,6 +167,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Exit non-zero if the run regresses against --baseline")
     ev.add_argument("--update-baseline", action="store_true",
                     help="Write this run's evaluation.json to --baseline")
+
+    cat = sub.add_parser(
+        "catalog", help="Show the technical-SEO issue catalog (categories, major/minor)")
+    cat.add_argument("--category", help="Filter to one category id")
+    cat.add_argument("--impact", choices=["major", "minor"])
+    cat.add_argument("--status", choices=["implemented", "planned"])
+    cat.add_argument("--severity", choices=["high", "medium", "low", "info"])
+    cat.add_argument("--format", choices=["table", "json", "markdown"], default="table")
+    cat.add_argument("--output", type=Path, help="Write the result to a file instead of stdout")
     return parser
 
 
@@ -285,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         for code, (severity, _) in sorted(RULES.items()):
             print(f"{code:30} {severity}")
         return 0
+    # 'catalog' and 'evaluate' are handled below, after the help-only early commands.
     if args.command == "dashboard":
         try:
             import streamlit  # noqa: F401
@@ -299,6 +309,41 @@ def main(argv: list[str] | None = None) -> int:
             str(Path(__file__).with_name("dashboard.py")),
             "--server.headless", "true",
         ], env=env)
+    if args.command == "catalog":
+        from . import catalog as issue_catalog
+        if args.category and args.category not in issue_catalog.CATEGORIES:
+            parser.error("Unknown category: " + args.category + " (see "
+                         + ", ".join(issue_catalog.CATEGORIES) + ")")
+        if args.format == "json":
+            if any([args.category, args.impact, args.status, args.severity]):
+                selected = issue_catalog.filter_entries(
+                    category=args.category, impact=args.impact,
+                    status=args.status, severity=args.severity)
+                text = json.dumps([e.to_dict() for e in selected], indent=2)
+            else:
+                text = json.dumps(issue_catalog.to_dict(), indent=2)
+        elif args.format == "markdown":
+            text = issue_catalog.to_markdown()
+        else:
+            entries = issue_catalog.filter_entries(
+                category=args.category, impact=args.impact,
+                status=args.status, severity=args.severity)
+            rows = [f"{e.id:34} {e.category:22} {e.severity:7} {e.impact:6} {e.status}"
+                    for e in entries]
+            s = issue_catalog.summary()
+            text = (f"{'ID':34} {'CATEGORY':22} {'SEVER':7} {'IMPACT':6} STATUS\n"
+                    + "\n".join(rows)
+                    + f"\n\n{len(entries)} shown · {s['total']} total "
+                      f"({s['implemented']} implemented, {s['planned']} planned; "
+                      f"{s['major']} major, {s['minor']} minor)")
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text + "\n", encoding="utf-8")
+            print(f"Catalog written to {args.output.resolve()}")
+        else:
+            print(text)
+        return 0
+
     if args.command == "evaluate":
         from .corpus import build_corpus
         from .evaluation import evaluate, regressions, write_reports
