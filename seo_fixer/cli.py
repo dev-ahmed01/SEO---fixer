@@ -11,25 +11,25 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .advanced import append_technical_summary, save_technical, technical_issues
-from .anomalies import isolate_page_outliers, history_regressions, anomaly_issues
-from .competitors import compare_competitors, legacy_google_results, read_serp_csv
-from .content import analyze_audit
-from .core import Issue, normalize_url
-from .crawler import CrawlConfig, Crawler, USER_AGENT
-from .detectors import RULES, detect
-from .history import store_run
-from .intent import annotate_intent, train_intent
-from .learning import priority_from_report, read_priority_csv, train_importance
-from .links import graph_issues, link_graph
-from .log_analysis import analyze_log_file
-from .mobile import check_mobile
-from .performance import pagespeed_for_pages
-from .rank_study import ranking_research
-from .recommendations import export_proposals, prioritize_fixes
-from .report import export
-from .structured_data import structured_data_issues
-from .training import apply_trained_model, train_quality
+from seo_fixer.detect.advanced import append_technical_summary, save_technical, technical_issues
+from seo_fixer.research.anomalies import isolate_page_outliers, history_regressions, anomaly_issues
+from seo_fixer.research.competitors import compare_competitors, legacy_google_results, read_serp_csv
+from seo_fixer.analyze.content import analyze_audit
+from seo_fixer.foundation.core import Issue, normalize_url
+from seo_fixer.crawl.crawler import CrawlConfig, Crawler, USER_AGENT
+from seo_fixer.detect.detectors import RULES, detect
+from seo_fixer.reporting.history import store_run
+from seo_fixer.research.intent import annotate_intent, train_intent
+from seo_fixer.research.learning import priority_from_report, read_priority_csv, train_importance
+from seo_fixer.analyze.links import graph_issues, link_graph
+from seo_fixer.crawl.log_analysis import analyze_log_file
+from seo_fixer.analyze.mobile import check_mobile
+from seo_fixer.analyze.performance import pagespeed_for_pages
+from seo_fixer.research.rank_study import ranking_research
+from seo_fixer.reporting.recommendations import export_proposals, prioritize_fixes
+from seo_fixer.reporting.report import export
+from seo_fixer.foundation.structured_data import structured_data_issues
+from seo_fixer.research.training import apply_trained_model, train_quality
 
 
 def read_keyword_map(path: Path) -> dict[str, list[str]]:
@@ -151,6 +151,31 @@ def build_parser() -> argparse.ArgumentParser:
     dash = sub.add_parser("dashboard", help="Launch local read-only Streamlit UI")
     dash.add_argument("--reports-dir", default="reports", type=Path)
     dash.add_argument("--history-db", type=Path)
+
+    ev = sub.add_parser(
+        "evaluate",
+        help="Score offline detectors against the synthetic ground-truth corpus")
+    ev.add_argument("--sites", type=int, default=100,
+                    help="Number of synthetic corpus sites to generate")
+    ev.add_argument("--seed", type=int, default=20251227)
+    ev.add_argument("--output", type=Path, default=Path("reports/evaluation"))
+    ev.add_argument("--baseline", type=Path,
+                    help="Baseline evaluation.json to compare against")
+    ev.add_argument("--tolerance", type=float, default=0.0,
+                    help="Allowed metric drop before a baseline comparison fails")
+    ev.add_argument("--check", action="store_true",
+                    help="Exit non-zero if the run regresses against --baseline")
+    ev.add_argument("--update-baseline", action="store_true",
+                    help="Write this run's evaluation.json to --baseline")
+
+    cat = sub.add_parser(
+        "catalog", help="Show the technical-SEO issue catalog (categories, major/minor)")
+    cat.add_argument("--category", help="Filter to one category id")
+    cat.add_argument("--impact", choices=["major", "minor"])
+    cat.add_argument("--status", choices=["implemented", "planned"])
+    cat.add_argument("--severity", choices=["high", "medium", "low", "info"])
+    cat.add_argument("--format", choices=["table", "json", "markdown"], default="table")
+    cat.add_argument("--output", type=Path, help="Write the result to a file instead of stdout")
     return parser
 
 
@@ -269,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         for code, (severity, _) in sorted(RULES.items()):
             print(f"{code:30} {severity}")
         return 0
+    # 'catalog' and 'evaluate' are handled below, after the help-only early commands.
     if args.command == "dashboard":
         try:
             import streamlit  # noqa: F401
@@ -280,9 +306,92 @@ def main(argv: list[str] | None = None) -> int:
             env["SEO_FIXER_HISTORY_DB"] = str(args.history_db.resolve())
         return subprocess.call([
             sys.executable, "-m", "streamlit", "run",
-            str(Path(__file__).with_name("dashboard.py")),
+            str(Path(__file__).parent / "reporting" / "dashboard.py"),
             "--server.headless", "true",
         ], env=env)
+    if args.command == "catalog":
+        from . import catalog as issue_catalog
+        if args.category and args.category not in issue_catalog.CATEGORIES:
+            parser.error("Unknown category: " + args.category + " (see "
+                         + ", ".join(issue_catalog.CATEGORIES) + ")")
+        if args.format == "json":
+            if any([args.category, args.impact, args.status, args.severity]):
+                selected = issue_catalog.filter_entries(
+                    category=args.category, impact=args.impact,
+                    status=args.status, severity=args.severity)
+                text = json.dumps([e.to_dict() for e in selected], indent=2)
+            else:
+                text = json.dumps(issue_catalog.to_dict(), indent=2)
+        elif args.format == "markdown":
+            text = issue_catalog.to_markdown()
+        else:
+            entries = issue_catalog.filter_entries(
+                category=args.category, impact=args.impact,
+                status=args.status, severity=args.severity)
+            rows = [f"{e.id:34} {e.category:22} {e.severity:7} {e.impact:6} {e.status}"
+                    for e in entries]
+            s = issue_catalog.summary()
+            text = (f"{'ID':34} {'CATEGORY':22} {'SEVER':7} {'IMPACT':6} STATUS\n"
+                    + "\n".join(rows)
+                    + f"\n\n{len(entries)} shown · {s['total']} total "
+                      f"({s['implemented']} implemented, {s['planned']} planned; "
+                      f"{s['major']} major, {s['minor']} minor)")
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text + "\n", encoding="utf-8")
+            print(f"Catalog written to {args.output.resolve()}")
+        else:
+            print(text)
+        return 0
+
+    if args.command == "evaluate":
+        from seo_fixer.quality.corpus import build_corpus
+        from seo_fixer.quality.evaluation import evaluate, regressions, write_reports
+        if args.sites < 1:
+            parser.error("--sites must be positive")
+        result = evaluate(build_corpus(args.sites, args.seed))
+        current = result.to_dict()
+        # Read any baseline BEFORE writing reports: the report path and the baseline
+        # path may overlap (e.g. --baseline pointing at the output dir), and writing
+        # first would clobber the baseline and make the comparison a no-op self-check.
+        baseline = None
+        report_json = (args.output / "evaluation.json").resolve()
+        if args.baseline and not args.update_baseline:
+            if args.baseline.resolve() == report_json:
+                parser.exit(2, "SEO Fixer error: --baseline must not be the report output "
+                               "evaluation.json; writing the report would overwrite it. "
+                               "Use a separate --baseline path.\n")
+            if not args.baseline.is_file():
+                parser.exit(2, f"SEO Fixer error: baseline not found: {args.baseline}\n")
+            baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+        paths = write_reports(result, args.output)
+        micro, macro = current["micro"], current["macro"]
+        print(f"Evaluated {current['sites']} sites / {current['pages']} pages "
+              f"over {current['evaluable_codes']} offline detectors.")
+        print(f"Micro P/R/F1: {micro['precision']:.4f} / {micro['recall']:.4f} "
+              f"/ {micro['f1']:.4f}  (TP {micro['tp']}, FP {micro['fp']}, FN {micro['fn']})")
+        print(f"Macro P/R/F1: {macro['precision']:.4f} / {macro['recall']:.4f} "
+              f"/ {macro['f1']:.4f}  over {macro['codes']} active codes")
+        print(f"Report: {paths['markdown'].resolve()}")
+        if args.update_baseline:
+            if not args.baseline:
+                parser.error("--update-baseline requires --baseline")
+            args.baseline.parent.mkdir(parents=True, exist_ok=True)
+            args.baseline.write_text(json.dumps(current, indent=2), encoding="utf-8")
+            print(f"Baseline written to {args.baseline.resolve()}")
+            return 0
+        if baseline is not None:
+            found = regressions(current, baseline, args.tolerance)
+            if found:
+                print("Regressions vs baseline:")
+                for line in found:
+                    print(f"  - {line}")
+                if args.check:
+                    return 1
+            else:
+                print("No regressions vs baseline.")
+        return 0
+
     try:
         if args.command == "analyze-logs":
             result = analyze_log_file(

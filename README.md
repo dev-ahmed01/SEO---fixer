@@ -237,24 +237,37 @@ Title, description and word-count thresholds are heuristic quality indicators, n
 
 ## Architecture
 
-- `seo_fixer/core.py`: canonical URL handling, scope safety, HTML extraction, typed results.
-- `seo_fixer/robots.py`: robots matching and crawl-delay parsing.
-- `seo_fixer/crawler.py`: asynchronous fetching, scheduling, optional rendering and link checks.
-- `seo_fixer/detectors.py`: independently selectable detectors.
-- `seo_fixer/report.py`: export formats.
-- `seo_fixer/cli.py`: configuration and CLI.
-- `seo_fixer/content.py`: NLP and transparent quality heuristics.
-- `seo_fixer/competitors.py`: optional SERP imports, legacy Google adapter and robots-aware comparative crawling.
-- `seo_fixer/links.py`: graph centrality, link issues, offline-optional D3 interactive site map.
-- `seo_fixer/performance.py`: bounded PSI v5/Lighthouse lab and CrUX field extraction.
-- `seo_fixer/mobile.py`: Playwright two-viewport parity and mobile heuristics.
-- `seo_fixer/history.py`: per-site metrics history in SQLite.
-- `seo_fixer/dashboard.py`: local Streamlit audit browser.
-- `seo_fixer/learning.py`: opt-in LightGBM future-traffic model and prior-crawl URL priority.
-- `seo_fixer/anomalies.py`: optional Isolation Forest and historical regression flags.
-- `seo_fixer/intent.py`: optional local Transformer keyword-intent fine-tuning.
-- `seo_fixer/rank_study.py`: offline noncausal ranking associations.
-- `seo_fixer/recommendations.py`: review-only issue prioritization.
+The package is organised into layered subpackages with a one-way dependency
+direction (lower layers never import higher ones). See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full diagram and the rules;
+`tests/test_architecture.py` enforces them.
+
+- `seo_fixer/foundation/` — `core` (canonical URL handling, scope safety, HTML
+  extraction, typed results), `structured_data` (JSON-LD), `robots` (matching and
+  crawl-delay parsing). Depends on nothing else.
+- `seo_fixer/crawl/` — `crawler` (asynchronous fetching, scheduling, optional
+  rendering and link checks), `log_analysis`.
+- `seo_fixer/analyze/` — `content` (NLP and transparent quality heuristics), `links`
+  (graph centrality, link issues, offline-optional D3 site map), `performance`
+  (bounded PSI v5/Lighthouse lab and CrUX field extraction), `mobile` (Playwright
+  two-viewport parity and heuristics).
+- `seo_fixer/detect/` — `detectors` (independently selectable detectors), `advanced`.
+- `seo_fixer/reporting/` — `report` (export formats), `recommendations` (review-only
+  issue prioritization), `history` (per-site metrics history in SQLite), `dashboard`
+  (local Streamlit audit browser).
+- `seo_fixer/research/` — `learning` (opt-in LightGBM model and prior-crawl URL
+  priority), `anomalies` (optional Isolation Forest and regression flags), `intent`
+  (optional local Transformer keyword-intent fine-tuning), `rank_study` (offline
+  noncausal ranking associations), `training`, `competitors` (optional SERP imports
+  and robots-aware comparative crawling).
+- `seo_fixer/quality/` — `catalog` (canonical issue catalog), `evaluation` (offline
+  detector precision/recall/F1 scoring and regression guard), `corpus` (deterministic
+  synthetic ground-truth corpus).
+- `seo_fixer/cli.py`: configuration and CLI (wires all layers together).
+
+Every module keeps its original flat import path (`seo_fixer.core`,
+`seo_fixer.detectors`, …) via thin back-compat shims, so existing imports continue to
+work; new code should import from the layer path.
 
 ## Research-led v0.6 increment
 
@@ -286,6 +299,52 @@ This repository now has a **multi-tenant FastAPI service**, React/OIDC portal, P
 - XML sitemaps: --sitemap-mode generic or --sitemap-mode wordpress (disabled by default)
 
 The **proposed** one-click CMS content updates are **not automatically applied**. Any production CMS write path needs explicit approval, revision checks and rollback. OAuth installation/token refresh and stronger egress controls remain work for general availability.
+
+## Technical SEO issue catalog
+
+A single, machine-readable registry of every technical-SEO issue the tool knows about,
+organized into categories, classified **major** or **minor**, and indexed for fast
+parser lookup (`seo_fixer/catalog.py`). It is the source of truth the detectors
+implement against, and it records coverage honestly: each issue is either
+**implemented** (a live detector emits it) or **planned** (a recognized problem not yet
+detected). The major/minor class is derived from severity (`high`/`medium` → major,
+`low`/`info` → minor) and stored on every entry.
+
+~~~bash
+seo-fixer catalog                                   # table of all issues
+seo-fixer catalog --impact major --status planned   # filter by facet
+seo-fixer catalog --category security --format json # parser-friendly JSON
+seo-fixer catalog --format json --output docs/issue-catalog.json
+~~~
+
+Programmatic lookup uses the prebuilt indexes `BY_ID`, `BY_CATEGORY`, `BY_IMPACT`,
+`BY_STATUS`, `BY_SEVERITY`, `catalog.get(id)` and `catalog.filter_entries(...)`;
+`catalog.to_dict()` emits the whole catalog plus indexes. Committed artifacts:
+[docs/issue-catalog.json](docs/issue-catalog.json) (machine-readable) and
+[docs/ISSUE_CATALOG.md](docs/ISSUE_CATALOG.md) (readable). A test keeps the catalog in
+lockstep with the live detectors and fails if the committed JSON goes stale. Severity
+and impact are advisory heuristics, not ranking requirements.
+
+## Detector accuracy evaluation
+
+A deterministic, offline harness scores the technical-SEO detectors against a
+hand-labeled synthetic corpus of ~100 "sites" and guards accuracy against regressions
+in CI. It reports precision, recall and F1 per detector, with explicit false-positive
+and false-negative breakdowns, and clearly separates detectors it can score offline
+from live-only ones (PageSpeed, Playwright mobile, anomalies, external/competitor
+checks) that it reports as **not evaluated** rather than assuming correct.
+
+~~~bash
+seo-fixer evaluate --sites 100                                  # write reports/evaluation/*
+seo-fixer evaluate --sites 100 --baseline eval/baseline.json --check   # CI regression guard
+seo-fixer evaluate --sites 100 --baseline eval/baseline.json --update-baseline
+~~~
+
+Ground truth encodes detector **intent** (documented thresholds and remediation), not
+current output, so agreement is a real signal and drift shows up as a measured drop.
+The corpus is a reproducible substitute for a manually labeled crawl of real sites,
+**not** a live-web accuracy result. Committed baseline: `eval/baseline.json`; readable
+snapshot: `eval/evaluation.md`. See [evaluation harness](docs/EVALUATION.md).
 
 ## Roadmap and verification
 
