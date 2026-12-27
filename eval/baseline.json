@@ -1,9 +1,9 @@
 {
   "sites": 100,
-  "pages": 492,
-  "evaluable_codes": 52,
+  "pages": 477,
+  "evaluable_codes": 59,
   "micro": {
-    "tp": 510,
+    "tp": 469,
     "fp": 0,
     "fn": 0,
     "precision": 1.0,
@@ -14,25 +14,25 @@
     "precision": 1.0,
     "recall": 1.0,
     "f1": 1.0,
-    "codes": 50
+    "codes": 57
   },
   "per_code": {
     "broken_internal_link": {
       "code": "broken_internal_link",
-      "tp": 12,
+      "tp": 8,
       "fp": 0,
       "fn": 0,
-      "support": 12,
+      "support": 8,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "deep_redirect_chain": {
       "code": "deep_redirect_chain",
-      "tp": 4,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 4,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
@@ -59,10 +59,10 @@
     },
     "empty_anchor": {
       "code": "empty_anchor",
-      "tp": 11,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 11,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
@@ -79,26 +79,16 @@
     },
     "external_canonical": {
       "code": "external_canonical",
-      "tp": 8,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 8,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "fetch_failed": {
       "code": "fetch_failed",
-      "tp": 12,
-      "fp": 0,
-      "fn": 0,
-      "support": 12,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "heading_level_jump": {
-      "code": "heading_level_jump",
       "tp": 8,
       "fp": 0,
       "fn": 0,
@@ -107,8 +97,48 @@
       "recall": 1.0,
       "f1": 1.0
     },
+    "heading_level_jump": {
+      "code": "heading_level_jump",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "hreflang_invalid_code": {
+      "code": "hreflang_invalid_code",
+      "tp": 11,
+      "fp": 0,
+      "fn": 0,
+      "support": 11,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
     "hreflang_missing_href": {
       "code": "hreflang_missing_href",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "hreflang_missing_x_default": {
+      "code": "hreflang_missing_x_default",
+      "tp": 11,
+      "fp": 0,
+      "fn": 0,
+      "support": 11,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "hreflang_no_return_tag": {
+      "code": "hreflang_no_return_tag",
       "tp": 11,
       "fp": 0,
       "fn": 0,
@@ -119,90 +149,90 @@
     },
     "http_error": {
       "code": "http_error",
-      "tp": 12,
+      "tp": 8,
       "fp": 0,
       "fn": 0,
-      "support": 12,
+      "support": 8,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "identical_body": {
       "code": "identical_body",
-      "tp": 28,
+      "tp": 24,
       "fp": 0,
       "fn": 0,
-      "support": 28,
+      "support": 24,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "images_missing_alt": {
       "code": "images_missing_alt",
-      "tp": 11,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 11,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_invalid_root": {
       "code": "jsonld_invalid_root",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_malformed": {
       "code": "jsonld_malformed",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_missing_context": {
       "code": "jsonld_missing_context",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_missing_type": {
       "code": "jsonld_missing_type",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_oversized": {
       "code": "jsonld_oversized",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "jsonld_unrecognized_context": {
       "code": "jsonld_unrecognized_context",
-      "tp": 5,
+      "tp": 3,
       "fp": 0,
       "fn": 0,
-      "support": 5,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
@@ -249,30 +279,30 @@
     },
     "long_description": {
       "code": "long_description",
-      "tp": 9,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 9,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "long_paragraphs": {
       "code": "long_paragraphs",
-      "tp": 14,
+      "tp": 12,
       "fp": 0,
       "fn": 0,
-      "support": 14,
+      "support": 12,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "long_title": {
       "code": "long_title",
-      "tp": 9,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 9,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
@@ -297,128 +327,48 @@
       "recall": 1.0,
       "f1": 1.0
     },
-    "missing_canonical": {
-      "code": "missing_canonical",
-      "tp": 8,
+    "meta_refresh_redirect": {
+      "code": "meta_refresh_redirect",
+      "tp": 5,
       "fp": 0,
       "fn": 0,
-      "support": 8,
+      "support": 5,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "missing_canonical": {
+      "code": "missing_canonical",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "missing_description": {
       "code": "missing_description",
-      "tp": 9,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 9,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "missing_h1": {
       "code": "missing_h1",
-      "tp": 8,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 8,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "missing_html_lang": {
       "code": "missing_html_lang",
-      "tp": 5,
-      "fp": 0,
-      "fn": 0,
-      "support": 5,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "missing_title": {
-      "code": "missing_title",
-      "tp": 9,
-      "fp": 0,
-      "fn": 0,
-      "support": 9,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "missing_viewport": {
-      "code": "missing_viewport",
-      "tp": 5,
-      "fp": 0,
-      "fn": 0,
-      "support": 5,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "mixed_content": {
-      "code": "mixed_content",
-      "tp": 11,
-      "fp": 0,
-      "fn": 0,
-      "support": 11,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "multiple_canonicals": {
-      "code": "multiple_canonicals",
-      "tp": 8,
-      "fp": 0,
-      "fn": 0,
-      "support": 8,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "multiple_h1": {
-      "code": "multiple_h1",
-      "tp": 8,
-      "fp": 0,
-      "fn": 0,
-      "support": 8,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "nofollow": {
-      "code": "nofollow",
-      "tp": 5,
-      "fp": 0,
-      "fn": 0,
-      "support": 5,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "noindex": {
-      "code": "noindex",
-      "tp": 5,
-      "fp": 0,
-      "fn": 0,
-      "support": 5,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "nonself_canonical": {
-      "code": "nonself_canonical",
-      "tp": 16,
-      "fp": 0,
-      "fn": 0,
-      "support": 16,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "pagination_depth": {
-      "code": "pagination_depth",
       "tp": 4,
       "fp": 0,
       "fn": 0,
@@ -427,72 +377,182 @@
       "recall": 1.0,
       "f1": 1.0
     },
-    "redirected": {
-      "code": "redirected",
-      "tp": 16,
+    "missing_title": {
+      "code": "missing_title",
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 16,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "missing_viewport": {
+      "code": "missing_viewport",
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "support": 4,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "mixed_content": {
+      "code": "mixed_content",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "multiple_canonicals": {
+      "code": "multiple_canonicals",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "multiple_h1": {
+      "code": "multiple_h1",
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "multiple_viewport": {
+      "code": "multiple_viewport",
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "support": 5,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "nofollow": {
+      "code": "nofollow",
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "support": 4,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "noindex": {
+      "code": "noindex",
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "support": 4,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "nonself_canonical": {
+      "code": "nonself_canonical",
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "support": 14,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "pagination_depth": {
+      "code": "pagination_depth",
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "support": 3,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "redirected": {
+      "code": "redirected",
+      "tp": 11,
+      "fp": 0,
+      "fn": 0,
+      "support": 11,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "render_failed": {
       "code": "render_failed",
-      "tp": 12,
+      "tp": 8,
       "fp": 0,
       "fn": 0,
-      "support": 12,
+      "support": 8,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "repeated_boilerplate": {
       "code": "repeated_boilerplate",
-      "tp": 28,
+      "tp": 24,
       "fp": 0,
       "fn": 0,
-      "support": 28,
+      "support": 24,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "robots_blocked": {
       "code": "robots_blocked",
-      "tp": 12,
+      "tp": 8,
       "fp": 0,
       "fn": 0,
-      "support": 12,
+      "support": 8,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "short_description": {
       "code": "short_description",
-      "tp": 9,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 9,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "short_title": {
       "code": "short_title",
-      "tp": 9,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 9,
+      "support": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "soft_404": {
+      "code": "soft_404",
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "support": 5,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
     },
     "sparse_subheadings": {
       "code": "sparse_subheadings",
-      "tp": 8,
+      "tp": 7,
       "fp": 0,
       "fn": 0,
-      "support": 8,
+      "support": 7,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0
@@ -509,16 +569,6 @@
     },
     "thin_content": {
       "code": "thin_content",
-      "tp": 14,
-      "fp": 0,
-      "fn": 0,
-      "support": 14,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0
-    },
-    "unexpected_status": {
-      "code": "unexpected_status",
       "tp": 12,
       "fp": 0,
       "fn": 0,
@@ -527,12 +577,32 @@
       "recall": 1.0,
       "f1": 1.0
     },
-    "unlinked_in_sample": {
-      "code": "unlinked_in_sample",
-      "tp": 4,
+    "trailing_slash_inconsistency": {
+      "code": "trailing_slash_inconsistency",
+      "tp": 8,
       "fp": 0,
       "fn": 0,
-      "support": 4,
+      "support": 8,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "unexpected_status": {
+      "code": "unexpected_status",
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "support": 8,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "unlinked_in_sample": {
+      "code": "unlinked_in_sample",
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "support": 3,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0

@@ -77,6 +77,9 @@ _IMPLEMENTED: tuple[tuple[str, str, str], ...] = (
     ("excessive_pagination", "Excessive pagination in the crawl sample", "crawlability_indexing"),
     ("unlinked_in_sample", "Page unlinked within the crawl sample", "crawlability_indexing"),
     ("render_failed", "Browser rendering failed", "crawlability_indexing"),
+    ("soft_404", "Soft 404 (200 response for a not-found page)", "crawlability_indexing"),
+    ("meta_refresh_redirect", "Meta-refresh redirect instead of HTTP 301", "crawlability_indexing"),
+    ("trailing_slash_inconsistency", "Trailing-slash URL duplication", "crawlability_indexing"),
     # metadata
     ("missing_title", "Missing HTML title", "metadata"),
     ("short_title", "Title shorter than recommended", "metadata"),
@@ -88,6 +91,7 @@ _IMPLEMENTED: tuple[tuple[str, str, str], ...] = (
     ("multiple_h1", "Multiple H1 headings", "metadata"),
     ("missing_html_lang", "Missing html lang attribute", "metadata"),
     ("missing_viewport", "Missing responsive viewport tag", "metadata"),
+    ("multiple_viewport", "Multiple or conflicting viewport tags", "metadata"),
     ("duplicate_title", "Duplicate title across pages", "metadata"),
     ("duplicate_description", "Duplicate meta description across pages", "metadata"),
     # content
@@ -122,6 +126,9 @@ _IMPLEMENTED: tuple[tuple[str, str, str], ...] = (
     ("mixed_content", "Mixed (HTTP) content on an HTTPS page", "security"),
     # internationalization
     ("hreflang_missing_href", "hreflang alternate without href", "internationalization"),
+    ("hreflang_invalid_code", "Invalid hreflang language/region code", "internationalization"),
+    ("hreflang_missing_x_default", "No x-default hreflang", "internationalization"),
+    ("hreflang_no_return_tag", "hreflang without a reciprocal return tag", "internationalization"),
     # performance
     ("pagespeed_unavailable", "PageSpeed data unavailable", "performance"),
     ("low_lab_performance", "Low Lighthouse lab performance", "performance"),
@@ -155,11 +162,6 @@ _PLANNED: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
      ("https://developers.google.com/search/docs/crawling-indexing/robots/intro",)),
     ("redirect_loop", "Redirect loop", "crawlability_indexing", "high",
      "Break the redirect cycle so the URL resolves to a single final destination.", ()),
-    ("soft_404", "Soft 404 (200 response for a not-found page)", "crawlability_indexing", "high",
-     "Return a real 404/410 for missing pages instead of a 200 with error content.",
-     ("https://developers.google.com/search/docs/crawling-indexing/http-network-errors",)),
-    ("meta_refresh_redirect", "Meta-refresh or JS redirect instead of HTTP 301", "crawlability_indexing", "medium",
-     "Use a server-side 301 redirect rather than meta refresh or script redirects.", ()),
     ("missing_xml_sitemap", "XML sitemap missing", "crawlability_indexing", "medium",
      "Publish an XML sitemap and reference it from robots.txt.",
      ("https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",)),
@@ -179,12 +181,8 @@ _PLANNED: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
     # metadata / indexing duplication
     ("www_noncanonical_duplicate", "www and non-www both serve 200", "crawlability_indexing", "medium",
      "Redirect one host variant to the canonical host with a 301.", ()),
-    ("trailing_slash_inconsistency", "Trailing-slash URL duplication", "crawlability_indexing", "low",
-     "Standardize trailing slashes and 301-redirect the non-canonical form.", ()),
     ("title_truncation_risk", "Title likely truncated in SERP (pixel width)", "metadata", "low",
      "Keep the most important terms within the SERP pixel budget.", ()),
-    ("multiple_viewport", "Multiple or conflicting viewport tags", "metadata", "low",
-     "Declare exactly one responsive viewport meta tag.", ()),
     ("missing_open_graph", "Missing Open Graph / social share tags", "metadata", "low",
      "Add Open Graph and Twitter Card tags for predictable social previews.", ()),
     # structured data
@@ -211,13 +209,6 @@ _PLANNED: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
     ("missing_security_headers", "Baseline security headers absent", "security", "low",
      "Add X-Content-Type-Options and a Content-Security-Policy as appropriate.", ()),
     # internationalization
-    ("hreflang_no_return_tag", "hreflang without a reciprocal return tag", "internationalization", "medium",
-     "Ensure each hreflang target links back to this URL (bidirectional).",
-     ("https://developers.google.com/search/docs/specialty/international/localized-versions",)),
-    ("hreflang_invalid_code", "Invalid hreflang language/region code", "internationalization", "low",
-     "Use valid ISO 639-1 language and ISO 3166-1 Alpha-2 region codes.", ()),
-    ("hreflang_missing_x_default", "No x-default hreflang", "internationalization", "low",
-     "Add an x-default alternate for unmatched languages/regions where appropriate.", ()),
     # performance (lab/field detectors exist; these are structural, planned heuristics)
     ("render_blocking_resources", "Render-blocking CSS/JS", "performance", "medium",
      "Defer or inline critical resources to reduce render-blocking requests.", ()),

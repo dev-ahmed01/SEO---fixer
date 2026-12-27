@@ -1,6 +1,6 @@
 # Technical SEO issue catalog
 
-- Issues: **102** (67 implemented, 35 planned)
+- Issues: **102** (74 implemented, 28 planned)
 - Impact: **46** major · **56** minor
 - Categories: **11**
 
@@ -10,14 +10,14 @@ Impact rule: `major = severity in {high, medium}`, `minor = {low, info}`.
 
 | Category | Total | Implemented | Planned | Major | Minor |
 | --- | --- | --- | --- | --- | --- |
-| `crawlability_indexing` | 30 | 16 | 14 | 17 | 13 |
-| `metadata` | 15 | 12 | 3 | 5 | 10 |
+| `crawlability_indexing` | 30 | 19 | 11 | 17 | 13 |
+| `metadata` | 15 | 13 | 2 | 5 | 10 |
 | `content` | 14 | 14 | 0 | 3 | 11 |
 | `structured_data` | 9 | 6 | 3 | 3 | 6 |
 | `links` | 4 | 2 | 2 | 2 | 2 |
 | `accessibility` | 2 | 2 | 0 | 1 | 1 |
 | `security` | 5 | 1 | 4 | 3 | 2 |
-| `internationalization` | 4 | 1 | 3 | 2 | 2 |
+| `internationalization` | 4 | 4 | 0 | 2 | 2 |
 | `performance` | 7 | 3 | 4 | 3 | 4 |
 | `mobile` | 10 | 8 | 2 | 6 | 4 |
 | `diagnostics` | 2 | 2 | 0 | 1 | 1 |
@@ -44,11 +44,12 @@ _Crawling, status codes, redirects, canonicalization and indexability_
 | `excessive_pagination` | Excessive pagination in the crawl sample | low | minor | implemented |
 | `unlinked_in_sample` | Page unlinked within the crawl sample | low | minor | implemented |
 | `render_failed` | Browser rendering failed | low | minor | implemented |
+| `soft_404` | Soft 404 (200 response for a not-found page) | medium | major | implemented |
+| `meta_refresh_redirect` | Meta-refresh redirect instead of HTTP 301 | medium | major | implemented |
+| `trailing_slash_inconsistency` | Trailing-slash URL duplication | low | minor | implemented |
 | `robots_txt_missing` | robots.txt missing | low | minor | planned |
 | `robots_blocks_resources` | robots.txt blocks CSS/JS needed to render | high | major | planned |
 | `redirect_loop` | Redirect loop | high | major | planned |
-| `soft_404` | Soft 404 (200 response for a not-found page) | high | major | planned |
-| `meta_refresh_redirect` | Meta-refresh or JS redirect instead of HTTP 301 | medium | major | planned |
 | `missing_xml_sitemap` | XML sitemap missing | medium | major | planned |
 | `sitemap_invalid` | XML sitemap malformed or over limits | medium | major | planned |
 | `sitemap_url_noindex_conflict` | Sitemap lists noindex/blocked URLs | medium | major | planned |
@@ -57,7 +58,6 @@ _Crawling, status codes, redirects, canonicalization and indexability_
 | `faceted_navigation_crawl_waste` | Faceted-navigation crawl waste | medium | major | planned |
 | `pagination_rel_missing` | Paginated series without clear sequencing | low | minor | planned |
 | `www_noncanonical_duplicate` | www and non-www both serve 200 | medium | major | planned |
-| `trailing_slash_inconsistency` | Trailing-slash URL duplication | low | minor | planned |
 
 ## metadata
 
@@ -75,10 +75,10 @@ _Title, meta description, headings, language and viewport tags_
 | `multiple_h1` | Multiple H1 headings | low | minor | implemented |
 | `missing_html_lang` | Missing html lang attribute | low | minor | implemented |
 | `missing_viewport` | Missing responsive viewport tag | medium | major | implemented |
+| `multiple_viewport` | Multiple or conflicting viewport tags | low | minor | implemented |
 | `duplicate_title` | Duplicate title across pages | medium | major | implemented |
 | `duplicate_description` | Duplicate meta description across pages | low | minor | implemented |
 | `title_truncation_risk` | Title likely truncated in SERP (pixel width) | low | minor | planned |
-| `multiple_viewport` | Multiple or conflicting viewport tags | low | minor | planned |
 | `missing_open_graph` | Missing Open Graph / social share tags | low | minor | planned |
 
 ## content
@@ -157,9 +157,9 @@ _hreflang and multi-regional/multilingual signals_
 | ID | Title | Severity | Impact | Status |
 | --- | --- | --- | --- | --- |
 | `hreflang_missing_href` | hreflang alternate without href | medium | major | implemented |
-| `hreflang_no_return_tag` | hreflang without a reciprocal return tag | medium | major | planned |
-| `hreflang_invalid_code` | Invalid hreflang language/region code | low | minor | planned |
-| `hreflang_missing_x_default` | No x-default hreflang | low | minor | planned |
+| `hreflang_invalid_code` | Invalid hreflang language/region code | low | minor | implemented |
+| `hreflang_missing_x_default` | No x-default hreflang | low | minor | implemented |
+| `hreflang_no_return_tag` | hreflang without a reciprocal return tag | medium | major | implemented |
 
 ## performance
 

@@ -97,6 +97,8 @@ class Page:
     robots: str = ""
     language: str = ""
     viewport: str = ""
+    viewport_count: int = 0
+    meta_refresh: str = ""
     word_count: int = 0
     images_count: int = 0
     images_without_alt: list[str] = field(default_factory=list)
@@ -191,7 +193,14 @@ def extract_html(url: str, html: str, status: int = 200,
         "tables": len(content_root.find_all("table")),
     }
     ratio = len(body_text.encode("utf-8")) / max(1, len(html.encode("utf-8")))
-    viewport = soup.find("meta", attrs={"name": re.compile(r"^viewport$", re.I)})
+    viewport_metas = soup.find_all("meta", attrs={"name": re.compile(r"^viewport$", re.I)})
+    viewport = viewport_metas[0] if viewport_metas else None
+    refresh = soup.find("meta", attrs={"http-equiv": re.compile(r"^refresh$", re.I)})
+    meta_refresh = ""
+    if refresh and refresh.get("content"):
+        match = re.search(r"url\s*=\s*(.+)$", refresh.get("content", ""), re.I)
+        if match:
+            meta_refresh = match.group(1).strip().strip("'\"")
     header_robots = (headers or {}).get("x-robots-tag", "")
     return Page(
         url=url,
@@ -209,6 +218,8 @@ def extract_html(url: str, html: str, status: int = 200,
         robots=",".join([*robots_meta, header_robots]).lower(),
         language=(soup.html.get("lang", "") if soup.html else "").strip(),
         viewport=viewport.get("content", "") if viewport else "",
+        viewport_count=len(viewport_metas),
+        meta_refresh=meta_refresh,
         word_count=len(body_text.split()),
         images_count=len(images),
         images_without_alt=missing_alt,

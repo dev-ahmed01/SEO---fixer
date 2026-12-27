@@ -443,11 +443,81 @@ def pagination_site(idx: int, industry: str) -> Site:
                 notes="Each paginated page links to the next, isolating excessive_pagination.")
 
 
+def soft_meta_viewport_site(idx: int, industry: str) -> Site:
+    host = _host("rendering-" + industry, idx)
+    urls = [host + "/", host + "/gone", host + "/refresh", host + "/dualviewport"]
+    nav = _nav([(urls[0], "Home"), (urls[1], "Gone"), (urls[2], "Refresh"), (urls[3], "View")])
+    t = lambda s: _title(industry + " " + s, idx)
+    d = lambda s: _desc(industry + " " + s, idx)
+    home = _page(urls[0], t("home"), d("home"), _body(f"rn:home:{idx}", 3), nav=nav)
+    # Soft 404: 200 OK but the title reads like a not-found page.
+    gone = _page(urls[1], "404 error: the requested page was not found here",
+                 d("gone"), _body(f"rn:gone:{idx}", 3), nav=nav)
+    refresh = _page(urls[2], t("refresh"), d("refresh"), _body(f"rn:ref:{idx}", 3), nav=nav,
+                    extra='<meta http-equiv="refresh" content="0; url=/home">')
+    dual = _page(urls[3], t("view"), d("view"), _body(f"rn:dv:{idx}", 3), nav=nav,
+                 extra='<meta name="viewport" content="width=1024">')
+    return Site("rendering-" + industry, industry, urls[0], [
+        GP(url=urls[0], html=home, clean=True),
+        GP(url=urls[1], html=gone, expected={"soft_404"}),
+        GP(url=urls[2], html=refresh, expected={"meta_refresh_redirect"}),
+        GP(url=urls[3], html=dual, expected={"multiple_viewport"}),
+    ])
+
+
+def hreflang_site(idx: int, industry: str) -> Site:
+    host = _host("hreflang-" + industry, idx)
+    urls = [host + "/", host + "/invalid", host + "/nodefault", host + "/a", host + "/b"]
+    nav = _nav([(urls[0], "Home"), (urls[1], "Invalid"), (urls[2], "NoDefault"),
+                (urls[3], "A"), (urls[4], "B")])
+    t = lambda s: _title(industry + " " + s, idx)
+    d = lambda s: _desc(industry + " " + s, idx)
+    home = _page(urls[0], t("home"), d("home"), _body(f"hl:home:{idx}", 3), nav=nav)
+    # Invalid code, but an x-default is present and targets are uncrawled (no other flag).
+    invalid = _page(urls[1], t("invalid"), d("invalid"), _body(f"hl:inv:{idx}", 3), nav=nav,
+                    extra='<link rel="alternate" hreflang="english" href="https://alt.example/en">'
+                          '<link rel="alternate" hreflang="x-default" href="https://alt.example/">')
+    # Two valid alternates, no x-default, targets uncrawled.
+    nodefault = _page(urls[2], t("nodefault"), d("nodefault"), _body(f"hl:nd:{idx}", 3), nav=nav,
+                      extra='<link rel="alternate" hreflang="en" href="https://alt.example/en">'
+                            '<link rel="alternate" hreflang="fr" href="https://alt.example/fr">')
+    # /a declares an alternate to crawled /b, which does not link back -> no_return_tag.
+    page_a = _page(urls[3], t("a"), d("a"), _body(f"hl:a:{idx}", 3), nav=nav,
+                   extra=f'<link rel="alternate" hreflang="en" href="{urls[3]}">'
+                         f'<link rel="alternate" hreflang="fr" href="{urls[4]}">'
+                         f'<link rel="alternate" hreflang="x-default" href="{urls[3]}">')
+    page_b = _page(urls[4], t("b"), d("b"), _body(f"hl:b:{idx}", 3), nav=nav)
+    return Site("hreflang-" + industry, industry, urls[0], [
+        GP(url=urls[0], html=home, clean=True),
+        GP(url=urls[1], html=invalid, expected={"hreflang_invalid_code"}),
+        GP(url=urls[2], html=nodefault, expected={"hreflang_missing_x_default"}),
+        GP(url=urls[3], html=page_a, expected={"hreflang_no_return_tag"}),
+        GP(url=urls[4], html=page_b, clean=True),
+    ])
+
+
+def trailing_slash_site(idx: int, industry: str) -> Site:
+    host = _host("slash-" + industry, idx)
+    urls = [host + "/", host + "/guide", host + "/guide/"]
+    nav = _nav([(urls[0], "Home"), (urls[1], "Guide"), (urls[2], "Guide slash")])
+    t = lambda s: _title(industry + " " + s, idx)
+    d = lambda s: _desc(industry + " " + s, idx)
+    home = _page(urls[0], t("home"), d("home"), _body(f"sl:home:{idx}", 3), nav=nav)
+    # Same path with and without a trailing slash, distinct content to isolate the code.
+    guide = _page(urls[1], t("guide one"), d("guide one"), _body(f"sl:g1:{idx}", 3), nav=nav)
+    guide_slash = _page(urls[2], t("guide two"), d("guide two"), _body(f"sl:g2:{idx}", 4), nav=nav)
+    return Site("slash-" + industry, industry, urls[0], [
+        GP(url=urls[0], html=home, clean=True),
+        GP(url=urls[1], html=guide, expected={"trailing_slash_inconsistency"}),
+        GP(url=urls[2], html=guide_slash, expected={"trailing_slash_inconsistency"}),
+    ])
+
+
 # Weighted template roster. Pagination is heavy (22 pages/site), so it is used sparingly.
 TEMPLATES = [
     clean_site, title_meta_site, headings_site, canonical_site, indexability_site,
     media_access_site, content_site, duplicates_site, keyword_site, jsonld_site,
-    status_site, graph_site,
+    status_site, graph_site, soft_meta_viewport_site, hreflang_site, trailing_slash_site,
 ]
 
 

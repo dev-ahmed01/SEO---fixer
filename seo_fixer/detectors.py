@@ -1,9 +1,18 @@
 """Selective issue detectors with stable IDs, severity, and remediation guidance."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
+from urllib.parse import urlsplit, urlunsplit
 
-from .core import Audit, Issue, Page, same_host
+from .core import Audit, Issue, Page, normalize_url, same_host
+
+# A 200 page whose title reads like a not-found page (soft 404).
+SOFT_404_RE = re.compile(
+    r"\b(404|page not found|not found|no longer (?:exists|available)"
+    r"|does ?n'?t exist|cannot be found)\b", re.I)
+# Valid hreflang: ISO 639-1/2 language with optional ISO 3166-1 Alpha-2 region.
+HREFLANG_RE = re.compile(r"^[a-z]{2,3}(-[a-z]{2})?$", re.I)
 
 # Advisory thresholds are heuristics, not search-engine ranking requirements.
 RULES: dict[str, tuple[str, str]] = {
@@ -40,6 +49,13 @@ RULES: dict[str, tuple[str, str]] = {
     "empty_anchor": ("low", "Give links discernible text or an accessible label."),
     "mixed_content": ("medium", "Serve page resources over HTTPS."),
     "hreflang_missing_href": ("medium", "Give each alternate hreflang a valid destination URL."),
+    "hreflang_invalid_code": ("low", "Use valid ISO 639-1 language codes with optional ISO 3166-1 Alpha-2 region codes in hreflang."),
+    "hreflang_missing_x_default": ("low", "Add an x-default hreflang alternate for unmatched languages or regions where appropriate."),
+    "hreflang_no_return_tag": ("medium", "Ensure each hreflang alternate links back to this URL (bidirectional)."),
+    "soft_404": ("medium", "Return a real 404 or 410 for missing pages instead of a 200 response with not-found content."),
+    "meta_refresh_redirect": ("medium", "Use a server-side 301 redirect instead of a meta refresh or script redirect."),
+    "multiple_viewport": ("low", "Declare exactly one responsive viewport meta tag."),
+    "trailing_slash_inconsistency": ("low", "Standardize trailing slashes and 301-redirect the non-canonical variant."),
     "broken_internal_link": ("high", "Replace or repair links to missing or failing internal URLs."),
     "broken_external_link": ("medium", "Update or remove links returning a confirmed 404 or 410."),
     "duplicate_title": ("medium", "Differentiate page titles based on each page's search intent."),
@@ -169,6 +185,23 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
                 ", ".join(p.mixed_content_urls[:5]))
         if any(not h.get("href") for h in p.hreflang):
             add("hreflang_missing_href", p, "Some hreflang alternatives lack an href.")
+        if p.hreflang:
+            for h in p.hreflang:
+                lang = (h.get("lang") or "").strip()
+                if lang and lang.lower() != "x-default" and not HREFLANG_RE.match(lang):
+                    add("hreflang_invalid_code", p, f"Invalid hreflang value '{lang}'.", lang)
+                    break
+            if len(p.hreflang) >= 2 and not any(
+                (h.get("lang") or "").strip().lower() == "x-default" for h in p.hreflang
+            ):
+                add("hreflang_missing_x_default", p, "hreflang set has no x-default alternate.")
+        if p.status == 200 and p.title and SOFT_404_RE.search(p.title):
+            add("soft_404", p, "Page returns HTTP 200 but the title reads like a not-found page.", p.title)
+        if p.meta_refresh:
+            add("meta_refresh_redirect", p,
+                "Page performs a meta-refresh redirect instead of an HTTP redirect.", p.meta_refresh)
+        if p.viewport_count > 1:
+            add("multiple_viewport", p, f"{p.viewport_count} viewport meta tags found.")
         if p.content:
             c = p.content
             if c["quality_score"] is not None and c["quality_score"] < 45:
@@ -222,6 +255,58 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
         if len(pages) > 1:
             for p in pages:
                 add("target_keyword_overlap", p, f"{len(pages)} pages share assigned target keyword '{keyword}'.")
+
+    # Both trailing-slash variants of the same path reachable with 200.
+    present = {
+        p.url for p in audit.pages
+        if p.status == 200 and "html" in p.content_type.lower()
+    }
+    for p in audit.pages:
+        if p.status != 200 or "html" not in p.content_type.lower():
+            continue
+        parts = urlsplit(p.url)
+        if not parts.path or parts.path == "/":
+            continue
+        alt_path = parts.path[:-1] if parts.path.endswith("/") else parts.path + "/"
+        alt = urlunsplit((parts.scheme, parts.netloc, alt_path, parts.query, ""))
+        if alt in present:
+            add("trailing_slash_inconsistency", p,
+                "Both trailing-slash and non-slash variants return 200.", alt)
+
+    # hreflang reciprocity: a crawled alternate that does not link back.
+    def _norm(value: str, base: str) -> str | None:
+        try:
+            return normalize_url(value, base)
+        except ValueError:
+            return None
+
+    identities: dict[str, set[str]] = {}
+    declared: dict[str, set[str]] = {}
+    for p in audit.pages:
+        identities[p.url] = {p.url} | ({p.final_url} if p.final_url else set())
+        hrefs = {n for h in p.hreflang if h.get("href")
+                 for n in (_norm(h["href"], p.url),) if n}
+        declared[p.url] = hrefs
+    identity_to_page: dict[str, str] = {}
+    for p in audit.pages:
+        for ident in identities[p.url]:
+            identity_to_page.setdefault(ident, p.url)
+    for p in audit.pages:
+        for h in p.hreflang:
+            href, lang = h.get("href"), (h.get("lang") or "").strip().lower()
+            if not href or lang == "x-default":
+                continue
+            target = _norm(href, p.url)
+            if target is None or target in identities[p.url]:
+                continue
+            target_page = identity_to_page.get(target)
+            if target_page is None:
+                continue  # alternate not crawled; cannot verify reciprocity
+            if not (identities[p.url] & declared.get(target_page, set())):
+                add("hreflang_no_return_tag", p,
+                    "An hreflang alternate does not link back to this URL.", target)
+                break
+
     return sorted(issues, key=lambda issue: (
         {"high": 0, "medium": 1, "low": 2, "info": 3}[issue.severity],
         issue.code, issue.url, issue.evidence
