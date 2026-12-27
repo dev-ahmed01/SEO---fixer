@@ -124,6 +124,9 @@ _IMPLEMENTED: tuple[tuple[str, str, str], ...] = (
     ("empty_anchor", "Link without an accessible name", "accessibility"),
     # security
     ("mixed_content", "Mixed (HTTP) content on an HTTPS page", "security"),
+    ("http_not_redirected_to_https", "HTTP not redirected to HTTPS", "security"),
+    ("missing_hsts", "HSTS header absent", "security"),
+    ("missing_security_headers", "Baseline security headers absent", "security"),
     # internationalization
     ("hreflang_missing_href", "hreflang alternate without href", "internationalization"),
     ("hreflang_invalid_code", "Invalid hreflang language/region code", "internationalization"),
@@ -199,15 +202,8 @@ _PLANNED: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
     ("internal_nofollow_misuse", "Internal links marked rel=nofollow", "links", "low",
      "Avoid nofollow on internal links you want crawled and consolidated.", ()),
     # security
-    ("http_not_redirected_to_https", "HTTP not redirected to HTTPS", "security", "high",
-     "301-redirect all HTTP URLs to their HTTPS equivalents.",
-     ("https://developers.google.com/search/docs/crawling-indexing/https",)),
     ("invalid_tls_certificate", "Invalid or expired TLS certificate", "security", "high",
      "Install a valid, current certificate covering all served hostnames.", ()),
-    ("missing_hsts", "HSTS header absent", "security", "low",
-     "Send Strict-Transport-Security to enforce HTTPS on repeat visits.", ()),
-    ("missing_security_headers", "Baseline security headers absent", "security", "low",
-     "Add X-Content-Type-Options and a Content-Security-Policy as appropriate.", ()),
     # internationalization
     # performance (lab/field detectors exist; these are structural, planned heuristics)
     ("render_blocking_resources", "Render-blocking CSS/JS", "performance", "medium",

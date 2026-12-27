@@ -98,6 +98,16 @@ def _host(slug: str, idx: int) -> str:
     return f"https://{slug}-{idx:03d}.example"
 
 
+#: Baseline response headers a well-configured HTTPS host returns. Injected onto the
+#: start page of every site except those authoring their own (the security scenario),
+#: so the host-level security detectors stay quiet unless a site opts out.
+SECURE_HEADERS = {
+    "strict-transport-security": "max-age=63072000; includeSubDomains",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'self'",
+}
+
+
 # --------------------------------------------------------------------------- #
 # Scenario templates. Each returns a fully labeled GroundTruthSite.
 # --------------------------------------------------------------------------- #
@@ -513,19 +523,51 @@ def trailing_slash_site(idx: int, industry: str) -> Site:
     ])
 
 
+def security_site(idx: int, industry: str) -> Site:
+    host = _host("security-" + industry, idx)
+    http_url = "http://" + host.split("://", 1)[1] + "/insecure"
+    urls = [host + "/", http_url]
+    nav = _nav([(urls[0], "Home"), (urls[1], "Legacy")])
+    t = lambda s: _title(industry + " " + s, idx)
+    d = lambda s: _desc(industry + " " + s, idx)
+    home = _page(urls[0], t("home"), d("home"), _body(f"sec:home:{idx}", 3), nav=nav)
+    legacy = _page(urls[1], t("legacy"), d("legacy"), _body(f"sec:http:{idx}", 3), nav=nav)
+    return Site("security-" + industry, industry, urls[0], [
+        # HTTPS home served without HSTS or baseline security headers (headers={}
+        # opts out of the default-secure injection).
+        GP(url=urls[0], html=home, headers={},
+           expected={"missing_hsts", "missing_security_headers"}),
+        # A reachable HTTP URL that returns 200 without redirecting to HTTPS.
+        GP(url=urls[1], html=legacy, expected={"http_not_redirected_to_https"}),
+    ])
+
+
 # Weighted template roster. Pagination is heavy (22 pages/site), so it is used sparingly.
 TEMPLATES = [
     clean_site, title_meta_site, headings_site, canonical_site, indexability_site,
     media_access_site, content_site, duplicates_site, keyword_site, jsonld_site,
     status_site, graph_site, soft_meta_viewport_site, hreflang_site, trailing_slash_site,
+    security_site,
 ]
+
+
+def _apply_default_security(sites: list[Site]) -> list[Site]:
+    """Give each site's start page baseline secure headers unless it authored its own.
+
+    Host-level security headers are the same across a host, so the corpus models them
+    once on the start page; a site opts out by setting its home ``headers`` explicitly.
+    """
+    for site in sites:
+        if site.pages and site.pages[0].headers is None:
+            site.pages[0].headers = dict(SECURE_HEADERS)
+    return sites
 
 
 def base_sites() -> list[Site]:
     """One instance of every distinct template plus one pagination site (for tests)."""
     sites = [tmpl(0, INDUSTRIES[i % len(INDUSTRIES)]) for i, tmpl in enumerate(TEMPLATES)]
     sites.append(pagination_site(0, "bookstore"))
-    return sites
+    return _apply_default_security(sites)
 
 
 def build_corpus(count: int = 100, seed: int = 20251227) -> list[Site]:
@@ -543,4 +585,4 @@ def build_corpus(count: int = 100, seed: int = 20251227) -> list[Site]:
         tmpl = TEMPLATES[rng.randrange(len(TEMPLATES))]
         sites.append(tmpl(i, INDUSTRIES[i % len(INDUSTRIES)]))
         i += 1
-    return sites[:count]
+    return _apply_default_security(sites[:count])

@@ -1,6 +1,6 @@
 # Technical SEO issue catalog
 
-- Issues: **102** (74 implemented, 28 planned)
+- Issues: **102** (77 implemented, 25 planned)
 - Impact: **46** major · **56** minor
 - Categories: **11**
 
@@ -16,7 +16,7 @@ Impact rule: `major = severity in {high, medium}`, `minor = {low, info}`.
 | `structured_data` | 9 | 6 | 3 | 3 | 6 |
 | `links` | 4 | 2 | 2 | 2 | 2 |
 | `accessibility` | 2 | 2 | 0 | 1 | 1 |
-| `security` | 5 | 1 | 4 | 3 | 2 |
+| `security` | 5 | 4 | 1 | 3 | 2 |
 | `internationalization` | 4 | 4 | 0 | 2 | 2 |
 | `performance` | 7 | 3 | 4 | 3 | 4 |
 | `mobile` | 10 | 8 | 2 | 6 | 4 |
@@ -145,10 +145,10 @@ _Transport security and mixed content_
 | ID | Title | Severity | Impact | Status |
 | --- | --- | --- | --- | --- |
 | `mixed_content` | Mixed (HTTP) content on an HTTPS page | medium | major | implemented |
-| `http_not_redirected_to_https` | HTTP not redirected to HTTPS | high | major | planned |
+| `http_not_redirected_to_https` | HTTP not redirected to HTTPS | high | major | implemented |
+| `missing_hsts` | HSTS header absent | low | minor | implemented |
+| `missing_security_headers` | Baseline security headers absent | low | minor | implemented |
 | `invalid_tls_certificate` | Invalid or expired TLS certificate | high | major | planned |
-| `missing_hsts` | HSTS header absent | low | minor | planned |
-| `missing_security_headers` | Baseline security headers absent | low | minor | planned |
 
 ## internationalization
 

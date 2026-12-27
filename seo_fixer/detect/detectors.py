@@ -56,6 +56,9 @@ RULES: dict[str, tuple[str, str]] = {
     "meta_refresh_redirect": ("medium", "Use a server-side 301 redirect instead of a meta refresh or script redirect."),
     "multiple_viewport": ("low", "Declare exactly one responsive viewport meta tag."),
     "trailing_slash_inconsistency": ("low", "Standardize trailing slashes and 301-redirect the non-canonical variant."),
+    "http_not_redirected_to_https": ("high", "301-redirect all HTTP URLs to their HTTPS equivalents."),
+    "missing_hsts": ("low", "Send a Strict-Transport-Security header to enforce HTTPS on repeat visits."),
+    "missing_security_headers": ("low", "Add X-Content-Type-Options (and a Content-Security-Policy as appropriate)."),
     "broken_internal_link": ("high", "Replace or repair links to missing or failing internal URLs."),
     "broken_external_link": ("medium", "Update or remove links returning a confirmed 404 or 410."),
     "duplicate_title": ("medium", "Differentiate page titles based on each page's search intent."),
@@ -306,6 +309,29 @@ def detect(audit: Audit, enabled: set[str] | None = None) -> list[Issue]:
                 add("hreflang_no_return_tag", p,
                     "An hreflang alternate does not link back to this URL.", target)
                 break
+
+    # Transport security. HTTP-without-redirect is a per-page signal; HSTS and the
+    # baseline response headers are host-level, so they are judged once on the start
+    # page rather than repeated for every URL on the same host.
+    for p in audit.pages:
+        if p.status == 200 and urlsplit(p.final_url or p.url).scheme == "http":
+            add("http_not_redirected_to_https", p,
+                "Served over HTTP with a 200 response and no redirect to HTTPS.",
+                p.final_url or p.url)
+
+    start_page = next(
+        (p for p in audit.pages if audit.start_url in (p.url, p.final_url)), None)
+    if start_page is None and audit.pages:
+        start_page = audit.pages[0]
+    if (start_page is not None and start_page.status == 200
+            and urlsplit(start_page.final_url or start_page.url).scheme == "https"):
+        hdrs = start_page.headers or {}
+        if "strict-transport-security" not in hdrs:
+            add("missing_hsts", start_page,
+                "No Strict-Transport-Security header on the HTTPS start page.")
+        if "x-content-type-options" not in hdrs:
+            add("missing_security_headers", start_page,
+                "Baseline security header X-Content-Type-Options absent on the start page.")
 
     return sorted(issues, key=lambda issue: (
         {"high": 0, "medium": 1, "low": 2, "info": 3}[issue.severity],

@@ -89,6 +89,7 @@ class Page:
     status: int = 0
     final_url: str = ""
     content_type: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
     title: str = ""
     description: str = ""
     h1: list[str] = field(default_factory=list)
@@ -201,12 +202,14 @@ def extract_html(url: str, html: str, status: int = 200,
         match = re.search(r"url\s*=\s*(.+)$", refresh.get("content", ""), re.I)
         if match:
             meta_refresh = match.group(1).strip().strip("'\"")
-    header_robots = (headers or {}).get("x-robots-tag", "")
+    normalized_headers = {k.lower(): v for k, v in (headers or {}).items()}
+    header_robots = normalized_headers.get("x-robots-tag", "")
     return Page(
         url=url,
         status=status,
         final_url=url,
-        content_type=(headers or {}).get("content-type", "text/html"),
+        content_type=normalized_headers.get("content-type", "text/html"),
+        headers=normalized_headers,
         title=head_title.get_text(" ", strip=True) if head_title else "",
         description=(meta_desc.get("content", "") if meta_desc else "").strip(),
         h1=heading_texts,
